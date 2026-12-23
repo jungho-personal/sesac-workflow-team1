@@ -45,6 +45,13 @@
 - 예시 문단 1 — 음식 독점. 모임에서 마지막 피자 한 조각을 묻지 않고 먹었다. 다른 사람의 선택권을 없앤 점이 쟁점이다. 행동 인정, 영향 설명, 재발 방지 순으로 사과한다. 다음부터 먼저 동의를 구한다. 기자는 동의 절차를 확인한다.
 - 적재 시 1부터 문단 번호를 붙여 본문과 함께 저장한다. 검색 순위로 번호를 다시 매기지 않는다. 시연 때 원문과 생성 결과를 대조한다.
 
+### 수집 현황과 확인 사항
+
+- `data/docs/cases.md`: 음식 독점 14건, 약속 지각 13건, 빌린 물건 반납 지연 13건으로 구성한 AI 생성 가상 사례 40건. 사례 생성 도구·과정과 생성일은 확인 후 기록한다.
+- `data/docs/apology_references.md`: 직접 수집한 실제 발표문·입장문 8건과 기자회견·기자간담회 질의응답 2건의 출처 및 분석 기록. 담당자가 출처를 직접 열람하고 화면을 확인했으며 ChatGPT로 문체와 구조를 분석하고 가상 적용 예시를 작성했다. 수집일은 2026-12-23(한국시간)으로 기록되어 있다. 개별 출처 주소와 이용 상태는 해당 파일을 확인한다.
+- 실제 참고 자료 10건은 가상 사건 40건과 구분해 설계 참고용으로 관리한다. 이용 권한을 확인하기 전까지 `apology_references.md` 전체를 RAG 적재 대상에서 제외한다. 자료 파일의 위치와 이용 범위는 팀 합의 후 결정한다.
+- **강사님 확인 필요:** AI 생성 가상 사례 40건을 RAG 검색에 사용하고 직접 수집한 실제 참고 자료 10건은 설계 참고용으로만 활용하는 구성이 14일차 수업의 자료 수집·활용 조건을 충족하는지 확인한다. 자체 제작 자료의 허용 여부도 함께 확인한다.
+
 ## 3. 질문 유형
 
 사건 제출 때 한 번 검색하고 발표할 때 같은 근거를 재사용한다. 사건을 수정하면 초안부터 점수까지 이전 진행 기록을 초기화한다.
@@ -150,12 +157,83 @@ flowchart TD
 - `search_documents(query: str, count: int = 3) -> list[dict]`의 각 항목은 `paragraph` 정수와 `text` 문자열을 가진다. 결과가 없으면 빈 목록을 반환한다.
 - `calculate_reaction`은 4번 규격을 따른다. 검색과 도구가 완성되기 전에는 1번 시연 예시로 화면과 그래프를 연결한다. 배포 전 실제 검색과 계산으로 교체한다.
 
+### 공통 개발 규격안 — 아침 회의 검토용, 미확정
+
+아래는 독립 개발과 통합을 위한 제안이다. 위에서 정한 그래프 경로, 함수 규격, 역할을 바꾸지 않는다. 구현 전 두 사람이 필드명·파일 소유자·오류 처리 방식을 합의한다.
+
+#### 공통 State
+
+각 노드는 `State`를 입력받아 변경할 필드만 사전으로 반환하는 안이다. 아래 초기값은 새 사건을 시작할 때 사용하며 목록과 사전은 세션마다 새로 만든다.
+
+| 필드 | 타입 | 초기값 | 의미 |
+|---|---|---|---|
+| `action` | `str` | `""` | 이번 사용자 행동 |
+| `incident` | `str` | `""` | 제출한 사건 |
+| `candidates` | `list[dict]` | `[]` | 검색 후보 문단 |
+| `selected_evidence` | `dict \| None` | `None` | 선택한 후보의 `paragraph`와 `text` |
+| `draft` | `str` | `""` | 사과문 초안 |
+| `reference_note` | `str` | `""` | 참고한 내용과 문단 번호 |
+| `published_statement` | `str` | `""` | 발표를 확정한 사과문 |
+| `reporter_question` | `str` | `""` | 기자 질문 |
+| `advice` | `str` | `""` | 비공개 보좌관 추천 |
+| `final_answer` | `str` | `""` | 사용자가 제출한 최종 답변 |
+| `evaluation` | `dict` | `{}` | 여섯 항목의 판정값과 판단 근거 |
+| `score` | `int \| None` | `None` | 점수 도구의 결과 |
+| `ending` | `str` | `""` | 점수 구간에 해당하는 엔딩 |
+| `message` | `str` | `""` | 문서 밖 또는 재시도 안내 |
+| `error` | `str \| None` | `None` | 이번 실행의 오류 종류 |
+| `node_history` | `list[str]` | `[]` | 실제 실행한 노드 |
+| `tool_history` | `list[str]` | `[]` | 실제 호출한 도구 |
+
+작성 중인 답변과 진행 단계는 Streamlit 세션에 유지하고 제출한 답변만 `final_answer`에 넣는다. `evaluation`은 여섯 필드 각각을 `{"value": 불리언, "reason": 문자열}` 형태로 담는 안이다. 참인 항목에는 해당 표현과 이유를 적고 `contradiction`이 참이면 발표문과 답변의 충돌 표현을 함께 적는다. `score`는 검증된 `value`만 `dict[str, bool]`로 추출해 기존 `calculate_reaction`에 전달한다.
+
+#### 노드 입출력과 진입 방식
+
+| 노드 함수안 | 읽는 필드 | 갱신할 필드 |
+|---|---|---|
+| `search(state: State) -> dict` | `incident` | `candidates` |
+| `check(state: State) -> dict` | `incident`, `candidates` | `selected_evidence` |
+| `fallback(state: State) -> dict` | 현재 상태 | `message` |
+| `write(state: State) -> dict` | `incident`, `selected_evidence` | `draft`, `reference_note` |
+| `ask(state: State) -> dict` | `incident`, `published_statement`, `selected_evidence` | `reporter_question` |
+| `advise(state: State) -> dict` | `incident`, `published_statement`, `reporter_question`, `selected_evidence` | `advice` |
+| `evaluate(state: State) -> dict` | `incident`, `published_statement`, `reporter_question`, `final_answer` | `evaluation`, 형식 오류 시 `error`, `message` |
+| `score(state: State) -> dict` | `evaluation` | `score`, `ending` |
+
+- `check`가 선택한 번호를 후보와 대조하고 일치하는 후보의 원문을 그대로 전달한다. 적합한 후보가 없거나 후보에 없는 번호이면 `None`으로 두어 기존 `fallback`으로 간다.
+- `action` 값은 사건 제출 `submit_incident`, 발표 `publish`, 도움 요청 `request_advice`, 최종 제출 `submit_answer`로 정하는 안이다. 각각 위 그래프의 기존 진입점으로 연결한다.
+- 공백 사건은 실행하지 않는다. 발표 전 근거와 초안이 있는지 확인한다.
+- 그래프 실행부가 실제 노드 진입과 도구 호출을 기록하고 한 사용자 행동의 기록을 세션에 한 번 반영하는 안이다. 화면 재실행만으로 기록을 추가하지 않는다. 실패한 호출은 실제 실행 기록에 남기되 성공 결과로 표시하지 않는다.
+
+오류 안내는 5번을 따르며 식별값으로 `search_error`, `model_error`, `evaluation_format_error`를 쓰는 안이다. 문단 로딩은 `cases.md`만 대상으로 삼고 사례 하나를 검색 단위 하나로 다루는 안이다. 참고 자료 제외는 2번을 따르며, 문단 변경 후 번호 관리·재적재·중복 방지 방식은 합의가 필요하다. 검색과 적재에 같은 임베딩 모델과 벡터 저장소 설정을 사용한다.
+
 ## 8. 역할
 
 | GitHub 사용자 이름 | 맡은 기능 | 브랜치 이름 | 만드는 파일 |
 |---|---|---|---|
-| 팀원 (GitHub ID 확인 예정) | ① 사건 분석 AI (`check`), ② 사과문 생성 AI (`write`) | | |
+| 팀원 h2rwt5dwrb-max | ① 사건 분석 AI (`check`), ② 사과문 생성 AI (`write`) | | |
 | jungho-personal | ③ 기자 AI (`ask`), ④ 보좌관 AI (`advise`), ⑤ 여론 분석 AI (`evaluate`) | | |
+
+### 담당 파일안 — 아침 회의 검토용, 미확정
+
+| 파일안 | 기능 | 담당 |
+|---|---|---|
+| `state.py`, `graph.py`, `app.py` | 공통 State, 그래프, Streamlit 화면 | 파일별 소유자 합의 필요 |
+| `ingest.py`, `retrieval.py` | 로컬 적재와 검색 | 담당 합의 필요 |
+| `check.py`, `prompts/checker.md` | 근거 선택 | 기존 `check` 담당 |
+| `write.py`, `prompts/writer.md` | 사과문 작성 | 기존 `write` 담당 |
+| `reporter.py`, `prompts/reporter.md` | 기자 질문 | 기존 `ask` 담당 |
+| `advisor.py`, `prompts/advisor.md` | 비공개 추천 | 기존 `advise` 담당 |
+| `evaluator.py`, `prompts/evaluator.md` | 최종 답변 평가 | 기존 `evaluate` 담당 |
+| `team_tools.py` | 점수 계산 도구 | 담당 합의 필요 |
+
+### 아침 회의에서 합의할 사항 — 미확정
+
+- **설계 점검:** 구현 전 1~8번의 점검 담당자와 확인 기준, 지적사항 반영 확인 방법을 정한다.
+- **역할과 통합:** `ask`·`advise` 담당 변경 제안은 합의 전까지 미확정이다. 브랜치명·파일 소유자와 7번 공통 계약을 정하고 고정 후보로 개발한 뒤 조기에 연결한다.
+- **검증 시나리오:** 아래 1~2번을 사과문 작성, 3~4번을 기자회견, 5~6번을 문서 밖 질문의 각 2건으로 보는 안이 수업 조건에 맞는지와 노드별 추가 검증 필요 여부를 확인한다.
+- **자체 도구 검증:** 4번의 점수·엔딩 직접 대조 담당자를 정하고 형식 오류, 점수 범위 제한, 화면 재실행 시 비누적을 확인한다.
+- **PR·리뷰·배포:** 팀원별 PR 대상 브랜치와 리뷰·통합·배포 담당자를 정한다. 배포본의 검증과 `starter` 대상 리뷰용 PR은 아래 진행 순서를 따른다.
 
 ### 진행 순서
 
