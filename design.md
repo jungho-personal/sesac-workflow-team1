@@ -159,7 +159,7 @@ flowchart TD
 
 ### 공통 개발 규격안 — 아침 회의 검토용, 미확정
 
-아래는 독립 개발과 통합을 위한 제안이다. 위에서 정한 그래프 경로, 함수 규격, 역할을 바꾸지 않는다. 구현 전 두 사람이 필드명·파일 소유자·오류 처리 방식을 합의한다.
+아래는 독립 개발과 통합을 위한 제안이다. 위에서 정한 그래프 경로, 함수 규격, 역할을 바꾸지 않는다. 구현 전 두 사람이 필드명과 오류 처리 방식을 합의한다.
 
 #### 공통 State
 
@@ -207,38 +207,69 @@ flowchart TD
 
 오류 안내는 5번을 따르며 식별값으로 `search_error`, `model_error`, `evaluation_format_error`를 쓰는 안이다. 문단 로딩은 `cases.md`만 대상으로 삼고 사례 하나를 검색 단위 하나로 다루는 안이다. 참고 자료 제외는 2번을 따르며, 문단 변경 후 번호 관리·재적재·중복 방지 방식은 합의가 필요하다. 검색과 적재에 같은 임베딩 모델과 벡터 저장소 설정을 사용한다.
 
-## 8. 역할
+## 8. 역할 분담 확정
 
-| GitHub 사용자 이름 | 맡은 기능 | 브랜치 이름 | 만드는 파일 |
-|---|---|---|---|
-| 팀원 h2rwt5dwrb-max | ① 사건 분석 AI (`check`), ② 사과문 생성 AI (`write`) | | |
-| jungho-personal | ③ 기자 AI (`ask`), ④ 보좌관 AI (`advise`), ⑤ 여론 분석 AI (`evaluate`) | | |
+### 담당 파일과 개발 범위
 
-### 담당 파일안 — 아침 회의 검토용, 미확정
-
-| 파일안 | 기능 | 담당 |
+| 담당 | 파일 | 개발 내용 |
 |---|---|---|
-| `state.py`, `graph.py`, `app.py` | 공통 State, 그래프, Streamlit 화면 | 파일별 소유자 합의 필요 |
-| `ingest.py`, `retrieval.py` | 로컬 적재와 검색 | 담당 합의 필요 |
-| `check.py`, `prompts/checker.md` | 근거 선택 | 기존 `check` 담당 |
-| `write.py`, `prompts/writer.md` | 사과문 작성 | 기존 `write` 담당 |
-| `reporter.py`, `prompts/reporter.md` | 기자 질문 | 기존 `ask` 담당 |
-| `advisor.py`, `prompts/advisor.md` | 비공개 추천 | 기존 `advise` 담당 |
-| `evaluator.py`, `prompts/evaluator.md` | 최종 답변 평가 | 기존 `evaluate` 담당 |
-| `team_tools.py` | 점수 계산 도구 | 담당 합의 필요 |
+| h2rwt5dwrb-max | `ingest.py`, `retrieval.py` | `cases.md` 로컬 적재와 유사 문단 검색 |
+| h2rwt5dwrb-max | `check.py`, `prompts/checker.md` | ① 사건 분석 AI · 후보 중 근거 한 건 선택 또는 근거 없음 판정 |
+| h2rwt5dwrb-max | `write.py`, `prompts/writer.md` | ② 사과문 생성 AI · 초안과 참고 근거 작성 |
+| h2rwt5dwrb-max | `team_tools.py` | `calculate_reaction`으로 여섯 판정값을 점수로 변환 |
+| jungho-personal | `state.py` | 공통 State 정의와 새 사건의 초기값 관리 |
+| jungho-personal | `graph.py` | 행동별 노드 연결, 문서 밖 안내, 실행 기록, 점수 도구 호출과 엔딩 선택 |
+| jungho-personal | `app.py` | Streamlit 화면, 세션 관리, 근거와 실행 기록 표시 |
+| jungho-personal | `reporter.py`, `prompts/reporter.md` | ③ 기자 AI · 발표문과 선택한 근거를 연결해 질문 한 개 생성 |
+| jungho-personal | `advisor.py`, `prompts/advisor.md` | ④ 보좌관 AI · 요청 시 비공개 추천 답변 생성 |
+| jungho-personal | `evaluator.py`, `prompts/evaluator.md` | ⑤ 여론 분석 AI · 제출한 답변의 여섯 항목 판정과 근거 검증 |
 
-### 아침 회의에서 합의할 사항 — 미확정
+### 담당별 개발 흐름
+
+`jungho-personal`이 공통 State와 그래프를 구현한다. 아래 화살표는 화면에서 시작한 작업이 두 사람의 모듈을 거쳐 돌아오는 과정을 나타낸다.
+
+```mermaid
+flowchart TD
+    subgraph prep["h2rwt5dwrb-max · 자료와 사과문"]
+        I["로컬에서 사례집 적재"] --> DB[(PGVectorStore)]
+        DB --> R["유사 문단 검색"]
+        R --> C["check · 근거 선택"]
+        C -->|근거 있음| W["write · 사과문 작성"]
+    end
+    subgraph app["jungho-personal · 화면과 기자회견"]
+        U["사건 제출"] --> S["search · 검색 함수 호출"]
+        F["fallback · 지원 사례 안내"]
+        D["초안과 근거 확인"] -->|발표| Q["ask · 기자 질문"]
+        Q --> A["자유 답변 작성"]
+        A -->|도움 요청| H["advise · 비공개 추천"]
+        H -->|작성 중인 답변 유지| A
+        A -->|최종 제출| E["evaluate · 답변 평가"]
+        E -->|검증 성공| T["score · 점수 도구 호출"]
+        E -->|형식 오류| X["재시도 안내"]
+        O["엔딩 선택과 결과 표시"]
+    end
+    subgraph tool["h2rwt5dwrb-max · 점수 도구"]
+        P["calculate_reaction · 점수 계산"]
+    end
+    S -->|사건 설명| R
+    C -->|근거 없음| F
+    W -->|초안과 참고 근거| D
+    T -->|불리언 6개| P
+    P -->|정수 점수| O
+```
+
+### 추가로 합의할 사항
 
 - **설계 점검:** 구현 전 1~8번의 점검 담당자와 확인 기준, 지적사항 반영 확인 방법을 정한다.
-- **역할과 통합:** `ask`·`advise` 담당 변경 제안은 합의 전까지 미확정이다. 브랜치명·파일 소유자와 7번 공통 계약을 정하고 고정 후보로 개발한 뒤 조기에 연결한다.
+- **통합 준비** — 개발 브랜치명과 7번의 공통 입출력 규격을 정하고 같은 예시 문단으로 두 사람의 코드를 연결해 본다.
 - **검증 시나리오:** 아래 1~2번을 사과문 작성, 3~4번을 기자회견, 5~6번을 문서 밖 질문의 각 2건으로 보는 안이 수업 조건에 맞는지와 노드별 추가 검증 필요 여부를 확인한다.
 - **자체 도구 검증:** 4번의 점수·엔딩 직접 대조 담당자를 정하고 형식 오류, 점수 범위 제한, 화면 재실행 시 비누적을 확인한다.
 - **PR·리뷰·배포:** 팀원별 PR 대상 브랜치와 리뷰·통합·배포 담당자를 정한다. 배포본의 검증과 `starter` 대상 리뷰용 PR은 아래 진행 순서를 따른다.
 
 ### 진행 순서
 
-- **오늘 12/22 남은 시간** — 이 초안과 닭다리 시연을 검토한다. 내일 아침에 결정할 것은 자료 출처, 지원 유형, 역할과 함수 규격이다.
-- **내일 12/23 첫 20분** — 위 네 가지를 합의하고 팀원 ID와 설계를 확정한다. 각자 코딩 도구에 담당 파일과 입출력 예시를 지정한다.
+- **오늘 12/22 남은 시간** — 이 초안과 닭다리 시연을 검토한다. 내일 아침에 결정할 것은 자료 출처, 지원 유형과 함수 규격이다.
+- **내일 12/23 첫 20분** — 자료 출처, 지원 유형과 함수 규격을 합의한다. 각자 코딩 도구에 담당 파일과 입출력 예시를 지정한다.
 - **오전** — 화면과 그래프를 연결하고 예시 문단으로 실제 검색을 확인한다. 각자 PR을 열고 점심 전까지 닭다리 사건 한 건을 실제 DB로 끝까지 실행한다.
 - **오후 전반** — 사례 6건과 두 기능을 연결하고 Streamlit Community Cloud에 배포한다. 시간이 밀리면 사례를 유형별 한 건으로 줄인다.
 - **마감 전 90분 확보** — 배포본에서 아래 6건을 검증한다. 각자 AI 리뷰를 확인하고 필요한 수정과 시연 피드백을 반영한다. README에 실행법, 배포 주소, 결과, 리뷰 수정 내역과 핵심 개념을 기록하고 base가 starter인 리뷰용 PR을 연다.
