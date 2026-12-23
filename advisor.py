@@ -20,6 +20,26 @@ class AdvisorResult(BaseModel):
 
     advice: str
     recommended_answer: str
+    source_id: str
+
+
+def advice_sources(state: State) -> dict[str, str]:
+    """선택된 사례와 전략의 원문을 문서명과 문단 번호로 구분합니다."""
+    sources: dict[str, str] = {}
+    case = state["selected_evidence"]
+    for document, evidence in (
+        ("사례집", [case] if case is not None else []),
+        ("사과 전략", state["selected_strategies"]),
+    ):
+        for item in evidence:
+            paragraph = item.get("paragraph")
+            text = item.get("text")
+            if type(paragraph) is not int or paragraph < 1:
+                raise ValueError("선택한 문단 번호가 올바르지 않습니다.")
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("선택한 문단의 원문이 필요합니다.")
+            sources[f"{document} [문단 {paragraph}]"] = text.strip()
+    return sources
 
 
 def advise(state: State) -> dict[str, str]:
@@ -27,14 +47,9 @@ def advise(state: State) -> dict[str, str]:
     incident = state["incident"].strip()
     statement = state["published_statement"].strip()
     question = state["reporter_question"].strip()
-    evidence = state["selected_evidence"]
-    if not incident or not statement or not question or not evidence:
+    sources = advice_sources(state)
+    if not incident or not statement or not question or not sources:
         raise ValueError("사건 설명, 발표문, 기자 질문과 선택한 근거가 필요합니다.")
-
-    paragraph = evidence["paragraph"]
-    text = evidence["text"].strip()
-    if type(paragraph) is not int or paragraph < 1 or not text:
-        raise ValueError("선택한 문단 번호나 원문이 올바르지 않습니다.")
 
     answer_draft = state["answer_draft"].strip()
     data = {
@@ -45,7 +60,7 @@ def advise(state: State) -> dict[str, str]:
         "incident": incident,
         "published_statement": statement,
         "reporter_question": question,
-        "selected_evidence": text,
+        "sources": sources,
     }
     model = ChatUpstage(
         model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"), temperature=0.3
@@ -58,12 +73,14 @@ def advise(state: State) -> dict[str, str]:
     )
     if not isinstance(response, AdvisorResult):
         raise ValueError("보좌관의 응답 형식이 올바르지 않습니다.")
+    if response.source_id not in sources:
+        raise ValueError("선택된 근거에 없는 출처입니다.")
     for field in (response.advice, response.recommended_answer):
         if not field or re.search(r"\[\s*(?:문단|쪽|도구)", field):
             raise ValueError("조언과 추천 답변은 비어 있거나 출처를 포함할 수 없습니다.")
 
     # 적용 버튼으로 공개 답변에 조언이나 출처가 복사되지 않도록 분리합니다.
     return {
-        "advice": f"{response.advice} [문단 {paragraph}]",
+        "advice": f"{response.advice} {response.source_id}",
         "recommended_answer": response.recommended_answer,
     }
