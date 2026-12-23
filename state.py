@@ -53,6 +53,7 @@ class State(TypedDict):
     answer_draft: str
     advice: str
     recommended_answer: str
+    submitted_round: int | None  # 화면에 질문을 표시할 때 확정한 제출 대상 번호
     final_answer: str
     evaluation: Evaluation
     score: int | None
@@ -78,6 +79,7 @@ def create_initial_state() -> State:
         "answer_draft": "",
         "advice": "",
         "recommended_answer": "",
+        "submitted_round": None,
         "final_answer": "",
         "evaluation": {},
         "score": None,

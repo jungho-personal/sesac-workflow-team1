@@ -21,6 +21,30 @@ ENDINGS = (
 Node = Callable[[State], dict]
 
 
+def route_retry(state: State) -> str:
+    """실패한 단계의 입력이 남아 있을 때만 해당 노드에서 재개합니다."""
+    if not state["error"] or not state["node_history"]:
+        return END
+
+    failed = state["node_history"][-1]
+    completed = len(state["interview_history"])
+    if not completed and not state["published_statement"] and state["incident"].strip():
+        if failed == "search":
+            return "search"
+        if failed == "check" and state["candidates"]:
+            return "check"
+        if failed == "write" and state["selected_evidence"]:
+            return "write"
+    if failed == "ask" and completed < MAX_ROUNDS and not state["reporter_question"]:
+        return "ask"
+    if completed == MAX_ROUNDS:
+        if failed == "evaluate":
+            return "evaluate"
+        if failed == "score" and valid_evaluation(state["evaluation"]):
+            return "score"
+    return END
+
+
 def route_action(state: State) -> str:
     """현재 단계에서 가능한 행동만 실행하고 나머지는 호출 없이 종료합니다."""
     action = state["action"]
@@ -28,13 +52,9 @@ def route_action(state: State) -> str:
         return "search" if state["incident"].strip() else END
     if state["score"] is not None:
         return END
+    if action == "retry":
+        return route_retry(state)
     completed = len(state["interview_history"])
-    if action == "retry" and state["error"] and state["node_history"]:
-        failed = state["node_history"][-1]
-        if failed == "ask" and completed < MAX_ROUNDS and not state["reporter_question"]:
-            return "ask"
-        if completed == MAX_ROUNDS and failed in ("evaluate", "score"):
-            return failed
     if completed >= MAX_ROUNDS:
         return END
     if action == "publish" and not completed and not state["reporter_question"]:
@@ -42,7 +62,14 @@ def route_action(state: State) -> str:
     if state["published_statement"] and state["reporter_question"].strip():
         if action == "request_advice":
             return "advise"
-        if action == "submit_answer" and state["final_answer"].strip():
+        # 같은 문장도 다른 질문의 답일 수 있으므로 제출 당시의 라운드로 구분합니다.
+        submitted = state.get("submitted_round")
+        if (
+            action == "submit_answer"
+            and type(submitted) is int
+            and submitted == completed + 1
+            and state["final_answer"].strip()
+        ):
             return "save_answer"
     return END
 
@@ -53,7 +80,7 @@ def tracked(name: str, node: Node) -> Node:
     def run(state: State) -> dict:
         """입력 세션을 직접 변경하지 않고 실행 결과와 기록을 반환합니다."""
         current = state.copy()
-        if name == "search":
+        if name == "search" and state["action"] == "submit_incident":
             current = create_initial_state()
             current["incident"] = state["incident"].strip()
             current["action"] = "submit_incident"
@@ -159,6 +186,7 @@ def save_answer(state: State) -> dict:
     return {
         "interview_history": [*history, turn],
         "reporter_question": "",
+        "submitted_round": None,
         "final_answer": "",
         "answer_draft": "",
         "advice": "",
@@ -241,7 +269,9 @@ def build_graph() -> CompiledStateGraph:
     for node in (search, check, write, fallback, ask, advise, save_answer, evaluate, score):
         graph.add_node(node.__name__, tracked(node.__name__, node))
     graph.add_conditional_edges(
-        START, route_action, ["search", "ask", "advise", "save_answer", "evaluate", "score", END]
+        START,
+        route_action,
+        ["search", "check", "write", "ask", "advise", "save_answer", "evaluate", "score", END],
     )
     graph.add_conditional_edges(
         "search", lambda s: END if s["error"] else "check", ["check", END]
