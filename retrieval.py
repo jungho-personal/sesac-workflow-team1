@@ -9,8 +9,8 @@ from langchain_postgres import PGEngine, PGVectorStore
 from langchain_upstage import UpstageEmbeddings
 from sqlalchemy.engine import make_url
 
-TABLE_NAME = "apology_cases"
-EMBEDDING_MODEL = "solar-embedding-1-large"
+TABLE_NAME = "apology_cases_solar2"
+EMBEDDING_MODEL = "solar-embedding-2"
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 
 

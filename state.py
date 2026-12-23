@@ -13,8 +13,18 @@ class InterviewTurn(TypedDict):
     answer: str
 
 
+class IncidentAnalysis(TypedDict):
+    """사과 대상 여부와 전략 검색에 사용할 사건 분석 결과입니다."""
+
+    is_apology_case: bool
+    primary_type: str
+    secondary_types: list[str]
+    core_issue: str
+    search_query: str
+
+
 class Evidence(TypedDict):
-    """사례집의 원래 문단 번호와 해당 원문입니다."""
+    """사례집 또는 사과 전략 문서의 원래 문단 번호와 원문입니다."""
 
     paragraph: int
     text: str
@@ -43,8 +53,11 @@ class State(TypedDict):
 
     action: Literal["", "submit_incident", "publish", "request_advice", "submit_answer", "retry"]
     incident: str
+    incident_analysis: IncidentAnalysis | None
     candidates: list[Evidence]
+    strategy_candidates: list[Evidence]
     selected_evidence: Evidence | None
+    selected_strategies: list[Evidence]
     draft: str
     reference_note: str
     published_statement: str
@@ -69,8 +82,11 @@ def create_initial_state() -> State:
     return {
         "action": "",
         "incident": "",
+        "incident_analysis": None,
         "candidates": [],
+        "strategy_candidates": [],
         "selected_evidence": None,
+        "selected_strategies": [],
         "draft": "",
         "reference_note": "",
         "published_statement": "",

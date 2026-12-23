@@ -5,11 +5,14 @@ from collections.abc import Callable
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from state import MAX_ROUNDS, Evaluation, InterviewTurn, State, create_initial_state
+from state import MAX_ROUNDS, Evaluation, Evidence, InterviewTurn, State, create_initial_state
 
 FALLBACK_MESSAGE = (
-    "사례집에서 이 상황에 맞는 근거를 찾지 못했습니다. 화면의 ‘지원 사례 보기’에서 "
-    "음식 독점, 약속 지각, 반납 지연 예시를 확인한 뒤 어떤 행동을 했는지 적어 주세요."
+    "사례집과 사과 전략에서 이 상황에 맞는 근거를 찾지 못했습니다. ‘지원 사례 보기’를 "
+    "참고해 어떤 행동을 했고 상대방과 어떤 약속이나 기대가 있었는지 적어 주세요."
+)
+NOT_INCIDENT_MESSAGE = (
+    "사과할 상황을 적어 주세요. 예를 들어 팀과 합의한 도구를 바꾸고 알리지 않은 일을 설명할 수 있어요."
 )
 ENDINGS = (
     (90, "🏆 위기를 기회로 만든 사과의 신"),
@@ -21,6 +24,11 @@ ENDINGS = (
 Node = Callable[[State], dict]
 
 
+def has_evidence(state: State) -> bool:
+    """사례와 전략 중 하나라도 선택됐는지 확인합니다."""
+    return bool(state["selected_evidence"] or state["selected_strategies"])
+
+
 def route_retry(state: State) -> str:
     """실패한 단계의 입력이 남아 있을 때만 해당 노드에서 재개합니다."""
     if not state["error"] or not state["node_history"]:
@@ -29,11 +37,13 @@ def route_retry(state: State) -> str:
     failed = state["node_history"][-1]
     completed = len(state["interview_history"])
     if not completed and not state["published_statement"] and state["incident"].strip():
-        if failed == "search":
+        if failed == "analyze":
+            return "analyze"
+        if failed == "search" and state["incident_analysis"]:
             return "search"
-        if failed == "check" and state["candidates"]:
+        if failed == "check" and (state["candidates"] or state["strategy_candidates"]):
             return "check"
-        if failed == "write" and state["selected_evidence"]:
+        if failed == "write" and has_evidence(state):
             return "write"
     if failed == "ask" and completed < MAX_ROUNDS and not state["reporter_question"]:
         return "ask"
@@ -49,7 +59,7 @@ def route_action(state: State) -> str:
     """현재 단계에서 가능한 행동만 실행하고 나머지는 호출 없이 종료합니다."""
     action = state["action"]
     if action == "submit_incident":
-        return "search" if state["incident"].strip() else END
+        return "analyze" if state["incident"].strip() else END
     if state["score"] is not None:
         return END
     if action == "retry":
@@ -58,7 +68,7 @@ def route_action(state: State) -> str:
     if completed >= MAX_ROUNDS:
         return END
     if action == "publish" and not completed and not state["reporter_question"]:
-        return "ask" if state["draft"].strip() and state["selected_evidence"] else END
+        return "ask" if state["draft"].strip() and has_evidence(state) else END
     if state["published_statement"] and state["reporter_question"].strip():
         if action == "request_advice":
             return "advise"
@@ -80,7 +90,8 @@ def tracked(name: str, node: Node) -> Node:
     def run(state: State) -> dict:
         """입력 세션을 직접 변경하지 않고 실행 결과와 기록을 반환합니다."""
         current = state.copy()
-        if name == "search" and state["action"] == "submit_incident":
+        new_incident = name == "analyze" and state["action"] == "submit_incident"
+        if new_incident:
             current = create_initial_state()
             current["incident"] = state["incident"].strip()
             current["action"] = "submit_incident"
@@ -118,7 +129,7 @@ def tracked(name: str, node: Node) -> Node:
             # 첫 질문 생성에 실패해도 발표한 문장은 재시도에 그대로 사용합니다.
             result["published_statement"] = current["published_statement"]
         return {
-            **(current if name == "search" else {}),
+            **(current if new_incident else {}),
             "error": None,
             "message": "",
             **result,
@@ -129,34 +140,82 @@ def tracked(name: str, node: Node) -> Node:
     return run
 
 
+def analyze(state: State) -> dict:
+    """사건을 분석하고 분기와 전략 검색에 필요한 값을 확인합니다."""
+    import check
+
+    if not hasattr(check, "analyze"):
+        return {"error": "model_error", "message": "사건 분석 함수가 아직 연결되지 않았습니다."}
+    result = check.analyze(state)
+    if result.get("error"):
+        return result
+    analysis = result.get("incident_analysis")
+    if not isinstance(analysis, dict) or type(analysis.get("is_apology_case")) is not bool:
+        raise ValueError("사과 대상 여부를 확인할 수 없습니다.")
+    query = analysis.get("search_query")
+    if analysis["is_apology_case"] and (not isinstance(query, str) or not query.strip()):
+        raise ValueError("전략 검색어가 비어 있습니다.")
+    return {"incident_analysis": analysis}
+
+
+def route_analysis(state: State) -> str:
+    """사과할 사건만 검색하고 분석 오류와 범위 밖 입력을 구분합니다."""
+    analysis = state["incident_analysis"]
+    if state["error"] or analysis is None:
+        return END
+    return "search" if analysis["is_apology_case"] else "fallback"
+
+
 def search(state: State) -> dict:
-    """새 사건과 가까운 사례집 문단을 세 개까지 검색합니다."""
-    from retrieval import search_documents
+    """사건 원문과 전략 검색어로 각각 검색하고 두 호출이 성공하면 함께 저장합니다."""
+    import retrieval
+
+    analysis = state["incident_analysis"]
+    if analysis is None:
+        raise ValueError("사건 분석 결과가 필요합니다.")
+    if not hasattr(retrieval, "search_strategies"):
+        return {"error": "search_error", "message": "전략 검색 함수가 아직 연결되지 않았습니다."}
 
     state["tool_history"].append("search_documents")
-    return {"candidates": search_documents(state["incident"], 3)}
+    cases = retrieval.search_documents(state["incident"], 3)
+    state["tool_history"].append("search_strategies")
+    strategies = retrieval.search_strategies(analysis["search_query"].strip(), 3)
+    return {"candidates": cases, "strategy_candidates": strategies}
+
+
+def restore_evidence(selected: object, candidates: list[Evidence]) -> Evidence | None:
+    """문서별 후보에서 선택한 번호의 원문만 복원합니다."""
+    number = selected.get("paragraph") if isinstance(selected, dict) else None
+    if type(number) is not int or number < 1:
+        return None
+    return next((item for item in candidates if item["paragraph"] == number), None)
 
 
 def check(state: State) -> dict:
     """선택된 번호를 검색 후보와 대조하고 원문을 복원합니다."""
-    if not state["candidates"]:
-        return {"selected_evidence": None}
+    if not state["candidates"] and not state["strategy_candidates"]:
+        return {"selected_evidence": None, "selected_strategies": []}
     from check import check as select_evidence
 
     result = select_evidence(state)
     if result.get("error"):
         return result
-    selected = result.get("selected_evidence")
-    number = selected.get("paragraph") if isinstance(selected, dict) else None
-    if type(number) is int:
-        for item in state["candidates"]:
-            if item["paragraph"] == number:
-                return {"selected_evidence": item}
-    return {"selected_evidence": None}
+    case = restore_evidence(result.get("selected_evidence"), state["candidates"])
+    strategies: list[Evidence] = []
+    for selected in result.get("selected_strategies", []):
+        item = restore_evidence(selected, state["strategy_candidates"])
+        if item and item not in strategies:
+            strategies.append(item)
+            if len(strategies) == 2:
+                break
+    return {"selected_evidence": case, "selected_strategies": strategies}
 
 
 def fallback(state: State) -> dict:
-    """사례집에 근거가 없는 경우 지원하는 사례를 안내합니다."""
+    """사과 대상이 아닌 입력과 두 문서 모두 근거가 없는 경우를 구분합니다."""
+    analysis = state["incident_analysis"]
+    if analysis and not analysis["is_apology_case"]:
+        return {"message": NOT_INCIDENT_MESSAGE}
     return {"message": FALLBACK_MESSAGE}
 
 
@@ -260,19 +319,20 @@ def route_evidence(state: State) -> str:
     """근거가 없을 때만 문서 밖 안내로 이동합니다."""
     if state["error"]:
         return END
-    return "write" if state["selected_evidence"] else "fallback"
+    return "write" if has_evidence(state) else "fallback"
 
 
 def build_graph() -> CompiledStateGraph:
     """한 번의 사용자 행동을 처리하는 그래프를 컴파일합니다."""
     graph = StateGraph(State)
-    for node in (search, check, write, fallback, ask, advise, save_answer, evaluate, score):
+    for node in (analyze, search, check, write, fallback, ask, advise, save_answer, evaluate, score):
         graph.add_node(node.__name__, tracked(node.__name__, node))
     graph.add_conditional_edges(
         START,
         route_action,
-        ["search", "check", "write", "ask", "advise", "save_answer", "evaluate", "score", END],
+        ["analyze", "search", "check", "write", "ask", "advise", "save_answer", "evaluate", "score", END],
     )
+    graph.add_conditional_edges("analyze", route_analysis, ["search", "fallback", END])
     graph.add_conditional_edges(
         "search", lambda s: END if s["error"] else "check", ["check", END]
     )
