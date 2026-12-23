@@ -127,6 +127,8 @@ flowchart LR
 
 ## 7. 에이전트 그래프 설계
 
+### 초기 설계 그래프
+
 ```mermaid
 flowchart TD
     A([시작]) -->|사건 제출| S[search]
@@ -151,6 +153,72 @@ flowchart TD
 - 질문이 나온 뒤에만 도움 요청과 답변 제출을 활성화한다. 도움 요청 시 `advise`가 `prompts/advisor.md`로 추천 답변을 만들고 입력 화면으로 돌아간다. 도움 없이 바로 제출할 수도 있다.
 - 공백뿐인 답변은 제출할 수 없다. 제출하면 `evaluate`가 `prompts/evaluator.md`로 4번의 여섯 항목을 판정한다. `score`는 검증한 판정값으로 계산 도구를 호출하고 점수에 맞는 엔딩을 선택한다.
 - 그래프는 사용자 행동마다 한 번씩 실행한다. 답 아래에는 실제 지난 노드와 호출한 도구를 순서대로 표시한다.
+
+### 최초 구현 그래프
+
+아래는 `graph.py`의 `build_graph()`를 처음 구현했을 때 LangGraph에서 추출한 연결 구조다. 점선은 조건에 따라 선택하는 경로이고 실선은 항상 이어지는 경로다. `__end__`는 사용자 행동 한 번의 처리가 끝났다는 뜻이다.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	search(search)
+	check(check)
+	write(write)
+	fallback(fallback)
+	ask(ask)
+	advise(advise)
+	evaluate(evaluate)
+	score(score)
+	__end__([<p>__end__</p>]):::last
+	__start__ -.-> __end__;
+	__start__ -.-> advise;
+	__start__ -.-> ask;
+	__start__ -.-> evaluate;
+	__start__ -.-> search;
+	check -.-> __end__;
+	check -.-> fallback;
+	check -.-> write;
+	evaluate -.-> __end__;
+	evaluate -.-> score;
+	search -.-> __end__;
+	search -.-> check;
+	advise --> __end__;
+	ask --> __end__;
+	fallback --> __end__;
+	score --> __end__;
+	write --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+
+```
+
+#### 초기 설계와 달라진 점
+
+네 가지 사용자 행동의 진입점과 여덟 개 노드는 유지했다. 구현에서는 다음 세 가지 경우에 후속 노드를 실행하지 않는다.
+
+| 구현에서 추가한 경로 | 종료 조건 | 화면에서 확인할 결과 |
+|---|---|---|
+| `__start__ → __end__` | 공백 입력, 발표 전 도움 요청, 채점 후 중복 제출 등 | 새 노드나 도구 실행 기록이 생기지 않는다. |
+| `search → __end__` | 검색 호출 실패 | 재시도를 안내한다. 검색 결과가 비어 있으면 `check → fallback`으로 간다. |
+| `check → __end__` | 근거 선택 중 오류 발생 | 재시도를 안내한다. 적합한 근거가 없으면 `fallback`으로 간다. |
+
+`evaluate → __end__`는 설계에 있던 경로다. 구현에서는 형식 오류와 모델 호출 실패 모두 이 경로로 종료하며 점수 도구를 호출하지 않는다.
+
+#### 현재 코드에서 그래프 추출하기
+
+저장소 최상위 폴더에서 다음 명령을 실행한다. DB 검색이나 모델 호출 없이 컴파일한 그래프의 Mermaid 코드가 터미널에 출력된다.
+
+```powershell
+uv run --frozen --no-env-file python graph.py
+```
+
+나중에 변경 사항을 확인할 때는 위 두 그림을 보존하고 새 출력을 별도의 `mermaid` 코드 블록에 붙여 비교한다. 자동 생성된 그림에는 분기 조건의 설명이 없으므로 조건이 달라졌는지는 `graph.py`의 라우팅 함수와 조건부 연결도 함께 확인한다.
 
 ### 두 사람이 먼저 맞출 함수
 
