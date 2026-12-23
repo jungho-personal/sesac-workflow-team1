@@ -55,7 +55,7 @@ LOADING = {
 
 @st.cache_resource
 def get_graph() -> CompiledStateGraph:
-    """공유 상태를 저장하지 않는 그래프를 한 번 컴파일합니다."""
+    """사례집 단일 검색 그래프를 컴파일하고 세션 간에 재사용합니다."""
     return build_graph()
 
 
@@ -138,7 +138,7 @@ def run_action() -> None:
             phase = "grading"
         elif failed == "ask":
             phase = "submit_answer" if state["interview_history"] else "publish"
-        elif failed in ("analyze", "search", "check", "write"):
+        elif failed in ("search", "check", "write"):
             phase = "submit_incident"
     label, message, minimum = LOADING[phase]
     overlay = st.empty()

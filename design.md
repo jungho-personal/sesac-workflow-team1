@@ -2,13 +2,13 @@
 
 > 사고는 당신이 치고, 수습은 AI가 합니다.
 
-사례·사과 전략 검색 확장 설계 · 2인 개발 · [주제 제안](주제.md)
+A안 · 사례집 단일 검색 · 2인 개발 · [주제 제안](주제.md)
 
 ## 1. 기획
 
 친구들과 가벼운 실수를 웃으며 풀어 보고 싶은 사람이 대상이다. 사과문을 쓰고 나면 친구들이 어떤 대목을 꼬집을지, 어떻게 수습하면 좋을지까지 한 번에 연습한다. 가상의 기자회견임을 화면에 표시한다.
 
-1. **사과문 작성** — 사건 한 줄을 입력하면 사례와 사과 전략을 따로 검색한다. 같은 사건이 없어도 적용할 전략이 있으면 사과문을 쓴다. 사실은 사용자 입력에서, 구성과 수습 원칙은 선택한 문단에서 가져온다.
+1. **사과문 작성** — 사건 한 줄을 입력하면 사례집에서 행동과 쟁점이 맞는 사례 하나를 고른다. 사실은 사용자 입력에서, 구성과 수습 원칙은 선택한 문단에서 가져온다.
 2. **기자회견** — 같은 기자와 세 번 문답한다. 1차는 사실관계와 책임, 2차는 직전 답변의 쟁점, 3차는 전체 발언에 비춘 수습책과 실행 가능성을 묻는다. 사용자는 매번 자유롭게 답하고 선택적으로 보좌관의 도움을 받는다. 세 번째 답변을 제출하면 전체 회견의 가상 여론 점수와 엔딩이 나온다.
 
 ### 대화 참여자와 발언 순서
@@ -16,7 +16,7 @@
 | 참여자 | 보는 정보 | 하는 일 |
 |---|---|---|
 | 사용자 | 본인 사건, 초안, 기자 질문 | 사건을 설명하고 발표를 결정한다. 기자에게 직접 답한다. |
-| AI 보좌관 | 사건, 선택한 사례·전략, 발표문, 이전 공개 문답, 현재 질문, 도움 요청 시 작성 중인 답변 | 사과문을 작성하고 각 라운드에서 비공개 추천이나 첨삭을 제공한다. |
+| AI 보좌관 | 사건, 선택한 사례, 발표문, 이전 공개 문답, 현재 질문, 도움 요청 시 작성 중인 답변 | 사과문을 작성하고 각 라운드에서 비공개 추천이나 첨삭을 제공한다. |
 | AI 기자 | 사건, 발표문, 선택한 근거, 이전 공개 문답 | 라운드마다 한 가지를 묻고 이미 답한 내용은 반복하지 않는다. |
 
 ‘발표 준비’ 화면에서 초안은 사용자만 본다. ‘공개 기자회견’에는 사용자 명의의 발표문, 기자 질문, 사용자가 제출한 답변만 차례로 표시한다.
@@ -28,6 +28,8 @@
 사소한 실수를 대국민 담화처럼 엄숙하게 다룬다. 250~500자 안팎으로 사실 인정, 상대방의 입장, 수습책과 재발 방지를 담는다. 별칭과 대책 이름은 사건에 맞춰 짓고 실행 방법을 함께 쓴다. 참고 문장을 복제하거나 동기·피해·완료된 조치를 지어내지 않는다.
 
 예를 들어 Codex로 코드 리뷰를 하기로 했지만 Claude를 썼고 팀원들이 여전히 Codex로 알고 있다면, 합의 위반과 변경 사실 미공유가 쟁점이다. ‘클로드 게이트’와 ‘사용 모델 실명제’라는 표현을 쓰고 실제 검토 도구를 PR에 기록하겠다고 제안할 수 있다. 고의로 속였다고 단정하지 않는다.
+
+`write` 노드 안에서 `review.py`가 사건과 초안을 대조한다. 사례 원문은 검수 모델에 다시 전달하지 않는다. 입력에 없는 연락 누락이나 이미 반환한 물건의 재반납 약속을 일부 표현 패턴으로 걸러낸다. 검수는 분량 또는 사실관계 검사에 걸리면 최대 두 번 더 시도하며 250~500자 범위의 결과만 발표 준비로 넘긴다. 호출 실패나 검수 실패 시 작성 단계에서 재시도한다.
 
 ### APN 뉴스 특보 화면
 
@@ -68,23 +70,20 @@
 
 | 문서 | 벡터 테이블 | 수량과 용도 |
 |---|---|---|
-| `data/docs/cases.md` | `apology_cases` | 기존 가상 사례 40건에서 비슷한 행동과 수습 방법을 찾는다. |
-| `data/docs/apology_strategies.md` | `apology_strategies` | 신규 전략 10건으로 시작한다. 사건 소재가 달라도 적용 가능한 원칙을 찾는다. |
+| `data/docs/cases.md` | `apology_cases_solar2` | 가상 사례 60건에서 비슷한 행동과 수습 방법을 찾는다. |
 
-전략은 [TODO의 유형 목록](TODO.md)에 따라 S01~S10을 한 문단씩 작성한다. 전략 ID, 적용 조건, 쟁점, 예상 영향, 책임 인정과 공감 방법, 수습책, 재발 방지, 기자가 확인할 점과 피할 표현을 담는다. 완성된 사과문과 패러디 예시는 적재하지 않는다.
-
-문서마다 빈 줄로 문단을 나누고 1부터 번호를 부여한다. 전략 ID는 적재 시 보존하고 인용에는 원래 문단 번호를 쓴다. 전략을 적재할 때 기존 사례 테이블을 덮어쓰지 않는다.
+빈 줄로 구분한 문단에 1부터 번호를 부여한다. 적재와 검색에는 `solar-embedding-2`를 사용한다. 별도 전략 문서와 사건 분석을 사용하는 B안은 [추후 확장안](TODO.md)으로 보류한다.
 
 ### 수집 현황과 확인 사항
 
-- `data/docs/cases.md`: 음식 독점 14건, 약속 지각 13건, 빌린 물건 반납 지연 13건으로 구성한 AI 생성 가상 사례 40건. 사례 생성 도구·과정과 생성일은 확인 후 기록한다.
+- `data/docs/cases.md`: 음식 독점 14건, 약속 지각 13건, 빌린 물건 반납 지연 13건에 신규 유형 10종을 각 2건씩 더한 AI 생성 가상 사례 60건. 사례 생성 도구·과정과 생성일은 확인 후 기록한다.
 - `data/docs/apology_references.md`: 직접 수집한 실제 발표문·입장문 8건과 기자회견·기자간담회 질의응답 2건의 출처 및 분석 기록. 담당자가 출처를 직접 열람하고 화면을 확인했으며 ChatGPT로 문체와 구조를 분석하고 가상 적용 예시를 작성했다. 수집일은 2026-12-23(한국시간)으로 기록되어 있다. 개별 출처 주소와 이용 상태는 해당 파일을 확인한다.
-- 실제 참고 자료 10건은 가상 사건 40건과 구분해 설계 참고용으로 관리한다. 이용 권한을 확인하기 전까지 `apology_references.md` 전체를 RAG 적재 대상에서 제외한다. 자료 파일의 위치와 이용 범위는 팀 합의 후 결정한다.
-- **강사님 확인 필요:** AI 생성 가상 사례 40건을 RAG 검색에 사용하고 직접 수집한 실제 참고 자료 10건은 설계 참고용으로만 활용하는 구성이 14일차 수업의 자료 수집·활용 조건을 충족하는지 확인한다. 자체 제작 자료의 허용 여부도 함께 확인한다.
+- 실제 참고 자료 10건은 가상 사건 60건과 구분해 설계 참고용으로 관리한다. 이용 권한을 확인하기 전까지 `apology_references.md` 전체를 RAG 적재 대상에서 제외한다. 자료 파일의 위치와 이용 범위는 팀 합의 후 결정한다.
+- **강사님 확인 필요:** AI 생성 가상 사례 60건을 RAG 검색에 사용하고 직접 수집한 실제 참고 자료 10건은 설계 참고용으로만 활용하는 구성이 14일차 수업의 자료 수집·활용 조건을 충족하는지 확인한다. 자체 제작 자료의 허용 여부도 함께 확인한다.
 
 ## 3. 질문 유형
 
-사건 제출 때 분석을 거쳐 사례와 전략을 각각 한 번 검색한다. 발표 이후에는 선택한 근거를 재사용한다. 사건을 수정하면 초안부터 점수까지 이전 진행 기록을 초기화한다.
+사건 제출 때 사건 원문으로 사례집을 한 번 검색한다. 발표 이후에는 선택한 근거를 재사용한다. 사건을 수정하면 초안부터 점수까지 이전 진행 기록을 초기화한다.
 
 | 유형 | 입력 예시 | 답하는 방법 |
 |---|---|---|
@@ -102,7 +101,7 @@
 
 - 같은 행동은 반복해도 한 번만 반영한다. 1차에 책임을 회피하고 2차에 잘못을 인정하면 감점과 가점을 모두 적용한다. 가점 세 가지와 책임 회피만 있으면 50 + 40 − 15 = 75점이다.
 - 앞선 입장을 명확히 철회하고 바로잡으면 해당 충돌은 모순으로 세지 않는다. 앞서 나온 공격이나 책임 회피까지 지워지지는 않는다.
-- 참인 항목은 근거가 나온 라운드와 답변 원문을 대조한다. 모순이면 발표문(0) 또는 더 이른 답변(1~2)의 인용도 검증한다. 검증에 실패하면 점수를 확정하지 않는다.
+- 참인 항목은 근거가 나온 라운드와 답변 원문을 대조한다. 모순이면 발표문(0) 또는 더 이른 답변(1~2)의 인용도 검증한다. 두 인용이 동시에 참일 수 있는지 모순 판정 때만 한 번 더 대조한다. 양립 가능하면 모순으로 감점하지 않는다. 검증에 실패하면 점수를 확정하지 않는다.
 
 | 항목 | 필드 | 참으로 판단하는 기준 | 점수 |
 |---|---|---|---:|
@@ -132,34 +131,31 @@ Python 도구 `calculate_reaction(evaluation: dict[str, bool]) -> int`에 위 �
 
 ## 5. 문서 밖 질문 안내
 
-1. `analyze`가 사과할 사건인지 확인한다. “내일 비가 올까요?”와 “치킨집 매출을 계산해 줘”는 검색 없이 안내하고 종료한다.
-2. 사과할 사건이면 사례와 전략을 각각 최대 3건 검색한다. `check`는 행동과 쟁점이 맞는 사례 최대 1건과 적용 조건이 맞는 전략 최대 2건을 선택한다. 둘 중 하나라도 유효하면 작성한다.
-3. 두 문서 모두 적합한 근거가 없으면 아래와 같이 안내한다. 두 종료 경로 모두 발표 버튼을 숨긴다.
+1. `search`가 사건 원문으로 사례집 문단을 최대 3건 검색한다.
+2. `check`가 행동과 쟁점이 맞는 사례를 최대 1건 선택한다. 날씨나 매출 질문도 검색 후 이 단계에서 걸러낸다.
+3. 후보가 없거나 적합한 번호가 없으면 발표 버튼을 숨기고 아래와 같이 안내한다.
 
-> 사례집과 사과 전략에서 이 상황에 맞는 근거를 찾지 못했습니다. ‘지원 사례 보기’를 참고해 어떤 행동을 했고 상대방과 어떤 약속이나 기대가 있었는지 적어 주세요.
+> 사례집에서 이 상황에 맞는 근거를 찾지 못했습니다. 화면의 ‘지원 사례 보기’에서 예시를 확인하고 어떤 행동을 했는지, 상대방과 어떤 약속이 있었는지 적어 주세요.
 
-사과 대상이 아닌 입력에는 “사과할 상황을 적어 주세요. 예를 들어 팀과 합의한 도구를 바꾸고 알리지 않은 일을 설명할 수 있어요.”라고 안내한다.
-
-한쪽 검색이 정상적으로 빈 목록을 반환하면 다른 쪽 후보를 검토한다. 한쪽이라도 호출에 실패하면 `search_error`로 검색 단계를 재시도한다. 이때 일부 결과로 작성을 진행하지 않는다. 모델 오류도 근거 부족과 구분한다.
+검색이나 모델 호출에 실패하면 근거 부족으로 처리하지 않고 실패한 단계부터 재시도한다.
 
 ## 6. 전체 시스템 구조도
 
 ```mermaid
 flowchart LR
     D[가상 사례집] --> I[로컬 적재 스크립트]
-    A[사과 전략] --> I
     I --> E[UpstageEmbeddings]
     E --> V[(PGVectorStore)]
     subgraph Cloud[Streamlit Community Cloud]
         U[Streamlit 화면] --> G[StateGraph]
-        G --> R[사건 원문과 전략 검색어로 검색]
+        G --> R[사건 원문으로 사례 검색]
         G -->|도움 요청| B[비공개 추천 또는 첨삭]
         G -->|세 문답 종합 판정| T[가상 여론 계산]
         T --> O[점수와 엔딩]
         G --> L[답과 근거 및 실행 기록]
     end
     R -->|질문 임베딩| E
-    R <-->|테이블별 최대 3개 문단| V
+    R <-->|최대 3개 문단| V
     G <--> M[ChatUpstage]
     P[prompts 폴더의 md 파일] --> G
 ```
@@ -168,37 +164,13 @@ flowchart LR
 
 ### 근거 표시와 세션 관리
 
-- 선택된 원문과 번호를 세션에 보관한다. 문단 번호가 같아도 ‘사례집 [문단 1]’과 ‘사과 전략 [문단 1]’을 구분한다. 실제로 참고한 문단만 표시하고 원문을 펼쳐 볼 수 있게 한다. 보좌관은 조언에만 출처를 붙여 추천 답변을 그대로 제출할 수 있게 한다.
+- 선택된 원문과 번호를 세션에 보관한다. 사례집 원문에 [문단 N]을 붙인다. 실제로 참고한 문단만 표시하고 원문을 펼쳐 볼 수 있게 한다. 보좌관은 조언에만 출처를 붙여 추천 답변을 그대로 제출할 수 있게 한다.
 - 생성한 사과문은 Streamlit 세션의 `draft`에 보관한다. 발표 시 그 문장을 그대로 `published_statement`로 확정한다. 기자, 보좌관, 평가 AI에는 각 호출에 필요한 필드만 넘긴다.
 - 사용자의 사건, 생성한 문장, 작성 중인 답변과 평가 기록은 벡터 DB에 저장하지 않는다. 새 사건을 시작할 때 그래프 상태와 화면 입력값을 함께 초기화한다. 세션이 종료된 후의 복원은 지원하지 않는다.
 
 ## 7. 에이전트 그래프 설계
 
-### 확장 설계 · 사건 분석과 두 문서 검색
-
-이 절의 확장 설계는 새 State를 기준으로 한다. 아래에 기존 구현을 별도로 보존한다. 그래프를 연결할 때 새 사건 초기화 시점을 `search`에서 `analyze` 진입 직전으로 옮겨 검색 중 분석 결과가 지워지지 않게 한다.
-
-```mermaid
-flowchart TD
-    A([사건 제출]) --> B[analyze]
-    B -->|사과 대상 아님| F[fallback]
-    B -->|사과 대상| S[search · 사례와 전략]
-    S --> C[check]
-    C -->|둘 다 없음| F
-    C -->|사례 또는 전략| W[write]
-    W --> D[초안과 근거 확인]
-    D -->|발표| Q[ask]
-    Q --> U[답변 작성]
-    U -->|도움 요청| H[advise] --> U
-    U -->|제출| T[save_answer]
-    T -->|1·2차| Q
-    T -->|3차| E[evaluate] --> P[score] --> Z([엔딩])
-    F --> X([안내 후 종료])
-```
-
-`retry`는 실패한 분석·검색·선택·작성·질문·평가·채점 단계부터 재개한다. 보좌관은 도움을 다시 요청한다. 검색 이후의 재시도에서는 성공한 검색 결과를 유지한다. 작성 재시도와 발표 모두 전략 단독 근거를 허용한다.
-
-### 확장 전 구현 · 사례 검색과 3라운드 기자회견
+### 현재 구현 · 사례 검색과 3라운드 기자회견
 
 한 번의 그래프 실행은 사용자 행동 한 번만 처리한다. 화면은 제출된 문답 수에 1을 더해 진행 중인 라운드를 표시하고 세 쌍이 완성되면 입력을 닫는다. 새 질문을 받을 때 답변 입력란을 비운다.
 
@@ -215,6 +187,9 @@ flowchart TD
     E -->|검증 성공| T[score] --> Z
     E -->|오류| Z
     A -->|재시도| R{실패한 단계}
+    R --> S
+    R --> C
+    R --> W
     R --> Q
     R --> E
     R --> T
@@ -328,10 +303,9 @@ uv run --frozen --no-env-file python graph.py
 
 초기 설계와 최초 구현 그림은 비교용으로 보존한다. 현재 그래프의 분기 조건은 `graph.py`와 함께 확인한다.
 
-### 공통 개발 규격 · 확장 목표
+### 공통 개발 규격
 
-- `analyze(state)`는 `incident_analysis`에 `IncidentAnalysis`를 반환한다. `is_apology_case`는 사과 대상 여부(bool), `primary_type`은 대표 유형(str), `secondary_types`는 관련 유형(list[str]), `core_issue`는 핵심 쟁점(str), `search_query`는 전략 검색어(str)다. 분석 결과는 분기와 검색에만 사용하고 사건 사실이나 문서 근거로 인용하지 않는다.
-- `search_documents(incident, 3)`는 사건 원문으로 사례를, `search_strategies(search_query, 3)`는 분석한 검색어로 전략을 찾는다. 둘 다 `list[Evidence]`를 반환하며 각 항목은 원문 번호 `paragraph: int`와 본문 `text: str`을 담는다. 출처는 각 목록으로 구분한다.
+- `search_documents(incident, 3)`는 사례집을 검색해 원문 번호 `paragraph: int`와 본문 `text: str`을 담은 `list[Evidence]`를 반환한다.
 - 점수 도구 `calculate_reaction`과 엔딩은 4절을 따른다. 평가 AI에는 검색 결과와 비공개 조언을 전달하지 않는다.
 
 #### 공통 State
@@ -342,11 +316,11 @@ uv run --frozen --no-env-file python graph.py
 |---|---|---|---|
 | `action` | `str` | `""` | 이번 사용자 행동 |
 | `incident` | `str` | `""` | 제출한 사건 |
-| `incident_analysis` | `IncidentAnalysis \| None` | `None` | 사건 분석 결과 |
+| `incident_analysis` | `IncidentAnalysis \| None` | `None` | 보류 · 사건 분석 결과 |
 | `candidates` | `list[Evidence]` | `[]` | 사례 후보 최대 3건 |
-| `strategy_candidates` | `list[Evidence]` | `[]` | 전략 후보 최대 3건 |
+| `strategy_candidates` | `list[Evidence]` | `[]` | 보류 · 전략 후보 |
 | `selected_evidence` | `Evidence \| None` | `None` | 선택한 사례 최대 1건 |
-| `selected_strategies` | `list[Evidence]` | `[]` | 선택한 전략 최대 2건 |
+| `selected_strategies` | `list[Evidence]` | `[]` | 보류 · 선택한 전략 |
 | `draft` | `str` | `""` | 사과문 초안 |
 | `reference_note` | `str` | `""` | 참고한 내용과 문단 번호 |
 | `published_statement` | `str` | `""` | 발표를 확정한 사과문 |
@@ -371,18 +345,17 @@ uv run --frozen --no-env-file python graph.py
 
 | 노드 함수안 | 읽는 필드 | 갱신할 필드 |
 |---|---|---|
-| `analyze(state: State) -> dict` | `incident` | `incident_analysis` |
-| `search(state: State) -> dict` | `incident`, `incident_analysis` | `candidates`, `strategy_candidates` |
-| `check(state: State) -> dict` | `incident`, `candidates`, `strategy_candidates` | `selected_evidence`, `selected_strategies` |
+| `search(state: State) -> dict` | `incident` | `candidates` |
+| `check(state: State) -> dict` | `incident`, `candidates` | `selected_evidence` |
 | `fallback(state: State) -> dict` | 현재 상태 | `message` |
-| `write(state: State) -> dict` | `incident`, `selected_evidence`, `selected_strategies` | `draft`, `reference_note` |
-| `ask(state: State) -> dict` | `incident`, `draft`, `published_statement`, `selected_evidence`, `selected_strategies`, `interview_history` | `published_statement`, `reporter_question` |
+| `write(state: State) -> dict` | `incident`, `selected_evidence` | `draft`, `reference_note` |
+| `ask(state: State) -> dict` | `incident`, `draft`, `published_statement`, `selected_evidence`, `interview_history` | `published_statement`, `reporter_question` |
 | `save_answer(state: State) -> dict` | `reporter_question`, `submitted_round`, `final_answer`, `interview_history` | 문답 추가, 현재 질문과 답변 및 조언 초기화 |
-| `advise(state: State) -> dict` | `incident`, `published_statement`, `interview_history`, `reporter_question`, `selected_evidence`, `selected_strategies`, `answer_draft` | `advice`, `recommended_answer`. 실행 후 `answer_draft`는 비운다. |
+| `advise(state: State) -> dict` | `incident`, `published_statement`, `interview_history`, `reporter_question`, `selected_evidence`, `answer_draft` | `advice`, `recommended_answer`. 실행 후 `answer_draft`는 비운다. |
 | `evaluate(state: State) -> dict` | `incident`, `published_statement`, `interview_history` | `evaluation`, 형식 오류 시 `error`, `message` |
 | `score(state: State) -> dict` | `evaluation` | `score`, `ending` |
 
-- 선택한 문단 번호는 해당 문서의 후보 안에서만 검증한다. 후보에 없는 번호와 중복은 제외하고 유효한 원문을 사용한다. 사례가 `None`이고 전략이 `[]`이면 `fallback`으로 간다.
+- 선택한 문단 번호는 해당 문서의 후보 안에서만 검증한다. 후보에 없는 번호와 중복은 제외하고 유효한 원문을 사용한다. 사례가 `None`이면 `fallback`으로 간다.
 - `action`은 사건 제출 `submit_incident`, 발표 `publish`, 도움 요청 `request_advice`, 라운드별 제출 `submit_answer`, 실패 단계 재시도 `retry`다.
 - 공백 사건은 실행하지 않는다. 발표하려면 초안과 근거가 있어야 한다. 답변은 `submitted_round`가 저장된 문답 수에 1을 더한 값과 일치할 때만 저장한다. 저장 후 제출 번호를 비워 중복 제출을 막는다.
 - 실제로 실행한 노드와 호출한 도구만 기록한다. 화면을 다시 그릴 때는 추가하지 않는다. 오류는 `search_error`, `model_error`, `evaluation_format_error`로 구분한다.
@@ -394,15 +367,15 @@ uv run --frozen --no-env-file python graph.py
 
 | 담당 | 파일 | 개발 내용 |
 |---|---|---|
-| h2rwt5dwrb-max | `ingest.py`, `retrieval.py` | 사례집과 전략 문서를 별도 테이블에 적재하고 각각 검색 |
-| h2rwt5dwrb-max | `check.py`, `prompts/analyzer.md`, `prompts/checker.md` | ① 사건 분석 AI · 검색어 생성과 문서별 근거 선택 |
-| h2rwt5dwrb-max | `write.py`, `prompts/writer.md` | ② 사과문 생성 AI · 사례 또는 전략을 참고해 패러디 초안과 근거 작성 |
+| h2rwt5dwrb-max | `ingest.py`, `retrieval.py` | 사례집 적재와 검색 |
+| h2rwt5dwrb-max | `check.py`, `prompts/checker.md` | ① 사례 근거 선택 AI |
+| h2rwt5dwrb-max | `write.py`, `prompts/writer.md` | ② 사과문 생성 AI · 사례를 참고해 패러디 초안과 근거 작성 |
 | h2rwt5dwrb-max | `team_tools.py` | `calculate_reaction`으로 여섯 판정값을 점수로 변환 |
 | jungho-personal | `state.py` | 공통 State 정의와 새 사건의 초기값 관리 |
 | jungho-personal | `graph.py` | 행동별 노드 연결, 문서 밖 안내, 실행 기록, 점수 도구 호출과 엔딩 선택 |
 | jungho-personal | `app.py` | Streamlit 화면, 세션 관리, 근거와 실행 기록 표시 |
-| jungho-personal | `reporter.py`, `prompts/reporter.md` | ③ 기자 AI · 사례 또는 전략을 활용한 첫 질문과 두 차례의 꼬리 질문 생성 |
-| jungho-personal | `advisor.py`, `prompts/advisor.md` | ④ 보좌관 AI · 전략 단독 근거를 포함한 비공개 답변 추천과 첨삭 |
+| jungho-personal | `reporter.py`, `prompts/reporter.md` | ③ 기자 AI · 사례를 활용한 첫 질문과 두 차례의 꼬리 질문 생성 |
+| jungho-personal | `advisor.py`, `prompts/advisor.md` | ④ 보좌관 AI · 사례를 활용한 비공개 답변 추천과 첨삭 |
 | jungho-personal | `evaluator.py`, `prompts/evaluator.md` | ⑤ 여론 분석 AI · 세 문답 종합 판정과 라운드별 근거 검증 |
 
 ### 담당별 개발 흐름
@@ -412,15 +385,14 @@ uv run --frozen --no-env-file python graph.py
 ```mermaid
 flowchart TD
     subgraph prep["h2rwt5dwrb-max · 자료와 사과문"]
-        N["analyze · 사건 분석"]
-        I["사례집과 전략 문서 별도 적재"] --> DB[(PGVectorStore)]
+        I["사례집 적재"] --> DB[(PGVectorStore)]
         DB --> R["유사 문단 검색"]
         R --> C["check · 근거 선택"]
         C -->|근거 있음| W["write · 사과문 작성"]
     end
     subgraph app["jungho-personal · 화면과 기자회견"]
         U["사건 제출"]
-        S["search · 두 검색 함수 호출"]
+        S["search · 사례 검색 함수 호출"]
         F["fallback · 지원 사례 안내"]
         D["초안과 근거 확인"] -->|발표| Q["ask · 기자 질문"]
         Q --> A["자유 답변 작성"]
@@ -436,10 +408,8 @@ flowchart TD
     subgraph tool["h2rwt5dwrb-max · 점수 도구"]
         P["calculate_reaction · 점수 계산"]
     end
-    U --> N
-    N -->|사과 대상 아님| F
-    N -->|사과 대상| S
-    S -->|사건 원문과 전략 검색어| R
+    U --> S
+    S -->|사건 원문| R
     C -->|근거 없음| F
     W -->|초안과 참고 근거| D
     T -->|불리언 6개| P
@@ -447,8 +417,6 @@ flowchart TD
 ```
 
 ### 추가로 합의할 사항
-
-- 전략 문서 작성 담당 **________** / 검토 담당 **________**. 작성 과정과 출처를 기록한다.
 
 - **설계 점검:** 구현 전 1~8번의 점검 담당자와 확인 기준, 지적사항 반영 확인 방법을 정한다.
 - **통합 준비** — 7번의 공통 입출력 규격으로 같은 예시 문단으로 두 사람의 코드를 연결해 본다.
@@ -458,7 +426,7 @@ flowchart TD
 
 ### 진행 순서
 
-1. 공통 State와 그래프를 먼저 연결한다. 고정된 검색 결과로 사례만, 전략만, 둘 다, 근거 없음의 네 경로를 확인한다.
+1. 공통 State와 그래프를 먼저 연결한다. 고정된 검색 결과로 사례 선택, 근거 없음, 검색 실패 후 재시도 경로를 확인한다.
 2. 적재·검색·사과문 개발과 병행해 기자와 보좌관을 수정한다. 고정 데이터로 Streamlit의 사건 접수, 발표 준비, 기자회견, 결과 화면을 구현한다.
 3. 실제 Supabase와 모델을 연결해 검증한 뒤 Streamlit Community Cloud에 배포한다. 배포본에서 아래 시나리오를 확인하고 README와 리뷰 기록을 정리한다.
 
@@ -468,16 +436,16 @@ flowchart TD
 
 | 번호 | 기능과 입력 | 예상 노드 | 확인 기준 |
 |---|---|---|---|
-| 1 | 사과문 · 마지막 닭다리를 몰래 먹었어요 | analyze → search → check → write | 음식 사례의 동의 절차와 문단 번호 |
-| 2 | 사과문 · 빌린 우산을 일주일 늦게 돌려줬어요 | analyze → search → check → write | 반납 사례의 수습책과 문단 번호 |
-| 3 | 지각 사건 · ① 연락 없이 늦은 건 제 잘못입니다. ② 출발할 때부터 알았습니다. ③ 다음엔 10분 전에 연락하겠습니다. | analyze → search → check → write → (ask → save_answer) × 3 → evaluate → score | 인정·재발 방지만 해당하면 80점 |
-| 4 | 피자 사건 · ① 제가 혼자 먹은 건 잘못입니다. ② 친구들이 많이 서운했겠어요. ③ 다음엔 모두에게 물어보겠습니다. | analyze → search → check → write → ask → save_answer → ask → advise → save_answer → ask → save_answer → evaluate → score | 가점 세 개만 해당하면 90점 |
-| 5 | 사과문 · 내일 비가 올까요? | analyze → fallback | 지원 사례 안내, 사과문 없음 |
-| 6 | 사건 제출 · 치킨집 매출을 계산해 줘 | analyze → fallback | 지원 사례 안내, 질문과 점수 없음 |
-| 7 | Codex를 쓰기로 했지만 Claude로 검토했고 팀원은 Codex로 알고 있음 | analyze → search → check → write → (ask → save_answer) × 3 → evaluate → score | 사례 없이 전략만으로 발표·도움 요청·엔딩 가능. 고의 은폐로 단정하지 않음 |
-| 8 | 사과할 사건이지만 두 문서에 적합한 근거가 없는 고정 응답 | analyze → search → check → fallback | 발표와 채점 없이 안내 |
-| 9 | 전략 검색 호출 실패 후 재시도 | analyze → search → 종료 후 search → check | 오류 안내 후 분석 결과 재사용. 실패 중 초안 없음 |
+| 1 | 사과문 · 마지막 닭다리를 몰래 먹었어요 | search → check → write | 음식 사례의 동의 절차와 문단 번호 |
+| 2 | 사과문 · 빌린 우산을 일주일 늦게 돌려줬어요 | search → check → write | 반납 사례의 수습책과 문단 번호 |
+| 3 | 지각 사건 · ① 연락 없이 늦은 건 제 잘못입니다. ② 출발할 때부터 알았습니다. ③ 다음엔 10분 전에 연락하겠습니다. | search → check → write → (ask → save_answer) × 3 → evaluate → score | 인정·재발 방지만 해당하면 80점 |
+| 4 | 피자 사건 · ① 제가 혼자 먹은 건 잘못입니다. ② 친구들이 많이 서운했겠어요. ③ 다음엔 모두에게 물어보겠습니다. | search → check → write → ask → save_answer → ask → advise → save_answer → ask → save_answer → evaluate → score | 가점 세 개만 해당하면 90점 |
+| 5 | 사과문 · 내일 비가 올까요? | search → check → fallback | 지원 사례 안내, 사과문 없음 |
+| 6 | 사건 제출 · 치킨집 매출을 계산해 줘 | search → check → fallback | 지원 사례 안내, 질문과 점수 없음 |
+| 7 | Codex를 쓰기로 했지만 Claude로 검토했고 팀원은 Codex로 알고 있음 | search → check → write → (ask → save_answer) × 3 → evaluate → score | 사례집 [문단 41]을 참고해 발표와 회견 진행. 고의 은폐로 단정하지 않음 |
+| 8 | 사과할 사건이지만 사례집에 적합한 근거가 없는 고정 응답 | search → check → fallback | 발표와 채점 없이 안내 |
+| 9 | 사례 검색 호출 실패 후 재시도 | search → 종료 후 search → check | 오류 안내 후 사건 원문 재사용. 실패 중 초안 없음 |
 
-동일한 문단 번호를 가진 두 문서를 함께 선택해 출처와 원문이 뒤바뀌지 않는지 확인한다. 새 사건에서는 분석과 두 문서의 후보·선택 결과를 모두 비운다.
+새 사건에서는 이전 후보와 선택 결과, 문답, 점수와 실행 기록을 초기화한다.
 
 4번은 빈칸과 작성 중인 답변으로 각각 도움을 요청해 확인한다. 적용 전까지 원문이 유지되고, 적용해도 자동 제출되지 않으며, 동일한 최종 답변과 판정값이면 도움 여부에 관계없이 점수가 같은지 확인한다.

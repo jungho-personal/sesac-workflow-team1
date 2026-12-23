@@ -8,6 +8,7 @@ from langchain_core.exceptions import OutputParserException
 from langchain_upstage import ChatUpstage
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
+from prompt_style import styled_prompt
 from state import MAX_ROUNDS, Evaluation, InterviewTurn, State
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "evaluator.md"
@@ -29,6 +30,13 @@ class ContradictionJudgment(EvidenceJudgment):
 
     earlier_round: StrictInt | None
     earlier_quote: str
+
+
+class Compatibility(BaseModel):
+    """두 인용이 동시에 사실일 수 있는지 확인합니다."""
+
+    model_config = ConfigDict(extra="forbid")
+    compatible: StrictBool
 
 
 class EvaluationResult(BaseModel):
@@ -111,12 +119,27 @@ def evaluate(state: State) -> dict:
         model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"), temperature=0
     ).with_structured_output(EvaluationResult, method="json_schema", strict=True)
     messages = [
-        ("system", PROMPT_PATH.read_text(encoding="utf-8")),
+        ("system", styled_prompt(PROMPT_PATH, "여론 평가자")),
         ("human", json.dumps(data, ensure_ascii=False)),
     ]
     try:
         response = model.invoke(messages)
         evaluation = parse_evaluation(response, history, statement)
+        if evaluation["contradiction"]["value"]:
+            # 오판 시 감점이 큰 항목이므로 첫 판정의 이유를 보여 주지 않고 대조합니다.
+            pair = response.contradiction
+            quotes = {"earlier": pair.earlier_quote, "later": pair.answer_quote}
+            verifier = ChatUpstage(
+                model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"), temperature=0
+            ).with_structured_output(Compatibility, method="json_schema", strict=True)
+            prompt = PROMPT_PATH.with_name("compatibility.md").read_text(encoding="utf-8")
+            verified = verifier.invoke([
+                ("system", prompt), ("human", json.dumps(quotes, ensure_ascii=False))
+            ])
+            if not isinstance(verified, Compatibility):
+                raise ValueError("발언 대조 결과가 올바르지 않습니다.")
+            if verified.compatible:
+                evaluation["contradiction"] = {"value": False, "reason": ""}
     except (ValueError, OutputParserException):
         return {
             "evaluation": {},

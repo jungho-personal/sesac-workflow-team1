@@ -8,6 +8,7 @@ from pathlib import Path
 from langchain_upstage import ChatUpstage
 from pydantic import BaseModel, ConfigDict
 
+from prompt_style import styled_prompt
 from state import MAX_ROUNDS, State
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "reporter.md"
@@ -82,7 +83,7 @@ def ask(state: State) -> dict[str, str]:
     ).with_structured_output(ReporterResult, method="json_schema", strict=True)
     response = model.invoke(
         [
-            ("system", PROMPT_PATH.read_text(encoding="utf-8")),
+            ("system", styled_prompt(PROMPT_PATH, "기자")),
             ("human", json.dumps(data, ensure_ascii=False)),
         ]
     )
