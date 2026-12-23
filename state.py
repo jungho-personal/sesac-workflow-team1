@@ -2,6 +2,16 @@
 
 from typing import Literal, TypedDict
 
+MAX_ROUNDS = 3
+
+
+class InterviewTurn(TypedDict):
+    """사용자가 제출해 확정된 공개 문답 한 쌍입니다."""
+
+    round_number: int
+    question: str
+    answer: str
+
 
 class Evidence(TypedDict):
     """사례집의 원래 문단 번호와 해당 원문입니다."""
@@ -11,7 +21,7 @@ class Evidence(TypedDict):
 
 
 class Judgment(TypedDict):
-    """최종 답변의 한 평가 항목에 대한 판정과 근거입니다."""
+    """전체 기자회견의 한 평가 항목에 대한 판정과 근거입니다."""
 
     value: bool
     reason: str
@@ -31,13 +41,14 @@ class Evaluation(TypedDict, total=False):
 class State(TypedDict):
     """한 사건에 대해 사용자 행동 사이에 유지하는 그래프 상태입니다."""
 
-    action: Literal["", "submit_incident", "publish", "request_advice", "submit_answer"]
+    action: Literal["", "submit_incident", "publish", "request_advice", "submit_answer", "retry"]
     incident: str
     candidates: list[Evidence]
     selected_evidence: Evidence | None
     draft: str
     reference_note: str
     published_statement: str
+    interview_history: list[InterviewTurn]
     reporter_question: str
     answer_draft: str
     advice: str
@@ -62,6 +73,7 @@ def create_initial_state() -> State:
         "draft": "",
         "reference_note": "",
         "published_statement": "",
+        "interview_history": [],
         "reporter_question": "",
         "answer_draft": "",
         "advice": "",

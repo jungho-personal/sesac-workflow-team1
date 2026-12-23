@@ -28,6 +28,8 @@ def advise(state: State) -> dict[str, str]:
 
     answer_draft = state["answer_draft"].strip()
     data = {
+        "round_number": len(state["interview_history"]) + 1,
+        "interview_history": state["interview_history"],
         "mode": "revision" if answer_draft else "suggestion",
         "answer_draft": answer_draft,
         "incident": incident,

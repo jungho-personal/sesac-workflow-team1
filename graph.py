@@ -5,7 +5,7 @@ from collections.abc import Callable
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from state import Evaluation, State, create_initial_state
+from state import MAX_ROUNDS, Evaluation, InterviewTurn, State, create_initial_state
 
 FALLBACK_MESSAGE = (
     "사례집에서 이 상황에 맞는 근거를 찾지 못했습니다. 화면의 ‘지원 사례 보기’에서 "
@@ -28,13 +28,22 @@ def route_action(state: State) -> str:
         return "search" if state["incident"].strip() else END
     if state["score"] is not None:
         return END
-    if action == "publish" and not state["reporter_question"]:
+    completed = len(state["interview_history"])
+    if action == "retry" and state["error"] and state["node_history"]:
+        failed = state["node_history"][-1]
+        if failed == "ask" and completed < MAX_ROUNDS and not state["reporter_question"]:
+            return "ask"
+        if completed == MAX_ROUNDS and failed in ("evaluate", "score"):
+            return failed
+    if completed >= MAX_ROUNDS:
+        return END
+    if action == "publish" and not completed and not state["reporter_question"]:
         return "ask" if state["draft"].strip() and state["selected_evidence"] else END
     if state["published_statement"] and state["reporter_question"].strip():
         if action == "request_advice":
             return "advise"
         if action == "submit_answer" and state["final_answer"].strip():
-            return "evaluate"
+            return "save_answer"
     return END
 
 
@@ -66,7 +75,7 @@ def tracked(name: str, node: Node) -> Node:
             elif name == "score":
                 result = {
                     "error": "evaluation_format_error",
-                    "message": "채점에 실패했습니다. 다시 제출해 주세요.",
+                    "message": "채점에 실패했습니다. 점수 계산을 다시 시도해 주세요.",
                 }
             else:
                 result = {
@@ -78,6 +87,9 @@ def tracked(name: str, node: Node) -> Node:
             result["answer_draft"] = ""
             if result.get("error"):
                 result.update(advice="", recommended_answer="")
+        if name == "ask":
+            # 첫 질문 생성에 실패해도 발표한 문장은 재시도에 그대로 사용합니다.
+            result["published_statement"] = current["published_statement"]
         return {
             **(current if name == "search" else {}),
             "error": None,
@@ -129,12 +141,36 @@ def write(state: State) -> dict:
 
 
 def ask(state: State) -> dict:
-    """발표 버튼을 누른 시점의 초안을 확정하고 기자 질문을 생성합니다."""
+    """확정된 발표문과 이전 문답을 바탕으로 이번 질문을 생성합니다."""
     from reporter import ask as ask_reporter
 
-    statement = state["draft"]
-    state["published_statement"] = statement
-    return {"published_statement": statement, **ask_reporter(state)}
+    state["published_statement"] = state["published_statement"] or state["draft"]
+    return ask_reporter(state)
+
+
+def save_answer(state: State) -> dict:
+    """공개 문답 한 쌍을 확정하고 이번 라운드의 입력과 비공개 추천을 비웁니다."""
+    history = state["interview_history"]
+    turn: InterviewTurn = {
+        "round_number": len(history) + 1,
+        "question": state["reporter_question"],
+        "answer": state["final_answer"].strip(),
+    }
+    return {
+        "interview_history": [*history, turn],
+        "reporter_question": "",
+        "final_answer": "",
+        "answer_draft": "",
+        "advice": "",
+        "recommended_answer": "",
+    }
+
+
+def route_saved_answer(state: State) -> str:
+    """문답이 모두 모이면 평가하고 그 전에는 다음 질문을 생성합니다."""
+    if state["error"]:
+        return END
+    return "evaluate" if len(state["interview_history"]) == MAX_ROUNDS else "ask"
 
 
 def advise(state: State) -> dict:
@@ -165,8 +201,7 @@ def evaluate(state: State) -> dict:
     public.update(
         incident=state["incident"],
         published_statement=state["published_statement"],
-        reporter_question=state["reporter_question"],
-        final_answer=state["final_answer"],
+        interview_history=state["interview_history"],
     )
     result = evaluate_answer(public)
     if result.get("error"):
@@ -175,7 +210,7 @@ def evaluate(state: State) -> dict:
         return {
             "evaluation": {},
             "error": "evaluation_format_error",
-            "message": "평가 항목이나 판단 근거가 올바르지 않습니다. 다시 제출해 주세요.",
+            "message": "평가 항목이나 판단 근거가 올바르지 않습니다. 평가를 다시 시도해 주세요.",
         }
     return result
 
@@ -203,15 +238,16 @@ def route_evidence(state: State) -> str:
 def build_graph() -> CompiledStateGraph:
     """한 번의 사용자 행동을 처리하는 그래프를 컴파일합니다."""
     graph = StateGraph(State)
-    for node in (search, check, write, fallback, ask, advise, evaluate, score):
+    for node in (search, check, write, fallback, ask, advise, save_answer, evaluate, score):
         graph.add_node(node.__name__, tracked(node.__name__, node))
     graph.add_conditional_edges(
-        START, route_action, ["search", "ask", "advise", "evaluate", END]
+        START, route_action, ["search", "ask", "advise", "save_answer", "evaluate", "score", END]
     )
     graph.add_conditional_edges(
         "search", lambda s: END if s["error"] else "check", ["check", END]
     )
     graph.add_conditional_edges("check", route_evidence, ["write", "fallback", END])
+    graph.add_conditional_edges("save_answer", route_saved_answer, ["ask", "evaluate", END])
     graph.add_conditional_edges(
         "evaluate", lambda s: END if s["error"] else "score", ["score", END]
     )

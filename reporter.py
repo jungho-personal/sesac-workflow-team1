@@ -7,9 +7,14 @@ from pathlib import Path
 
 from langchain_upstage import ChatUpstage
 
-from state import State
+from state import MAX_ROUNDS, State
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "reporter.md"
+
+
+def question_key(question: str) -> str:
+    """이전 질문과 비교할 때 자동으로 붙인 문단 번호와 공백을 제외합니다."""
+    return re.sub(r"\[문단 \d+\]|\s+", "", question).replace("？", "?")
 
 
 def ask(state: State) -> dict[str, str]:
@@ -17,6 +22,9 @@ def ask(state: State) -> dict[str, str]:
     incident = state["incident"].strip()
     statement = state["published_statement"].strip()
     evidence = state["selected_evidence"]
+    history = state["interview_history"]
+    if len(history) >= MAX_ROUNDS:
+        raise ValueError("기자회견의 모든 답변이 제출되었습니다.")
     if not incident or not statement or not evidence:
         raise ValueError("사건 설명, 발표문과 선택한 근거가 필요합니다.")
 
@@ -27,6 +35,8 @@ def ask(state: State) -> dict[str, str]:
 
     # 세션 전체를 넘기면 비공개 추천이나 미제출 초안까지 노출될 수 있습니다.
     data = {
+        "round_number": len(history) + 1,
+        "interview_history": history,
         "incident": incident,
         "published_statement": statement,
         "selected_evidence": text,
@@ -41,4 +51,6 @@ def ask(state: State) -> dict[str, str]:
         raise ValueError("기자 질문은 물음표로 끝나는 한 개의 질문이어야 합니다.")
     if re.search(r"\[\s*(?:문단|쪽|도구)", question):
         raise ValueError("기자 질문에 모델이 생성한 출처가 포함되었습니다.")
+    if any(question_key(question) == question_key(turn["question"]) for turn in history):
+        raise ValueError("이전 라운드와 같은 질문이 생성되었습니다.")
     return {"reporter_question": f"{question} [문단 {paragraph}]"}
