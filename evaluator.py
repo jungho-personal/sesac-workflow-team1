@@ -59,8 +59,9 @@ def parse_evaluation(
     evaluation: Evaluation = {}
     for key, item in result:
         reason = ""
-        if not item.value and (item.round_number is not None or item.answer_quote or item.reason):
-            raise ValueError("거짓인 항목의 근거가 비어 있지 않습니다.")
+        # 거짓인 이유를 모델이 덧붙여도 채점에 쓰지 않습니다. 잘못된 인용은 거부합니다.
+        if not item.value and (item.round_number is not None or item.answer_quote):
+            raise ValueError("거짓인 항목에 라운드 번호나 인용이 있습니다.")
         if key == "contradiction" and not item.value:
             if item.earlier_round is not None or item.earlier_quote:
                 raise ValueError("모순이 없으면 이전 발언 인용은 비워야 합니다.")
@@ -91,13 +92,20 @@ def evaluate(state: State) -> dict:
         for number, turn in enumerate(history, 1)
     ):
         raise ValueError("세 라운드의 공개 문답이 모두 필요합니다.")
-    data = {
-        "incident": state["incident"].strip(),
-        "published_statement": state["published_statement"].strip(),
-        "interview_history": history,
-    }
-    if not all(data.values()):
+    statement = state["published_statement"].strip()
+    if not state["incident"].strip() or not statement:
         raise ValueError("사건 설명과 발표문이 필요합니다.")
+    data = {
+        "context": {
+            "incident": state["incident"].strip(),
+            "questions": [turn["question"] for turn in history],
+        },
+        "statement_for_contradiction_only": statement,
+        "answers_to_grade": [
+            {"round_number": turn["round_number"], "answer": turn["answer"]}
+            for turn in history
+        ],
+    }
 
     model = ChatUpstage(
         model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"), temperature=0
@@ -108,7 +116,7 @@ def evaluate(state: State) -> dict:
     ]
     try:
         response = model.invoke(messages)
-        evaluation = parse_evaluation(response, history, data["published_statement"])
+        evaluation = parse_evaluation(response, history, statement)
     except (ValueError, OutputParserException):
         return {
             "evaluation": {},
