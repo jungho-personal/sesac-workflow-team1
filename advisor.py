@@ -6,10 +6,20 @@ import re
 from pathlib import Path
 
 from langchain_upstage import ChatUpstage
+from pydantic import BaseModel, ConfigDict
 
 from state import State
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "advisor.md"
+
+
+class AdvisorResult(BaseModel):
+    """비공개 조언과 입력란에 적용할 답변을 구분합니다."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    advice: str
+    recommended_answer: str
 
 
 def advise(state: State) -> dict[str, str]:
@@ -37,20 +47,23 @@ def advise(state: State) -> dict[str, str]:
         "reporter_question": question,
         "selected_evidence": text,
     }
-    model = ChatUpstage(model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"))
+    model = ChatUpstage(
+        model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"), temperature=0.3
+    ).with_structured_output(AdvisorResult, method="json_schema", strict=True)
     response = model.invoke(
         [
             ("system", PROMPT_PATH.read_text(encoding="utf-8")),
             ("human", json.dumps(data, ensure_ascii=False)),
         ]
     )
-    lines = [line.strip() for line in response.text.splitlines() if line.strip()]
-    if len(lines) != 2 or re.search(r"\[\s*(?:문단|쪽|도구)", response.text):
-        raise ValueError("출처 표시 없이 조언과 추천 답변이 한 줄씩 필요합니다.")
+    if not isinstance(response, AdvisorResult):
+        raise ValueError("보좌관의 응답 형식이 올바르지 않습니다.")
+    for field in (response.advice, response.recommended_answer):
+        if not field or re.search(r"\[\s*(?:문단|쪽|도구)", field):
+            raise ValueError("조언과 추천 답변은 비어 있거나 출처를 포함할 수 없습니다.")
 
     # 적용 버튼으로 공개 답변에 조언이나 출처가 복사되지 않도록 분리합니다.
-    guidance, answer = lines
     return {
-        "advice": f"{guidance} [문단 {paragraph}]",
-        "recommended_answer": answer,
+        "advice": f"{response.advice} [문단 {paragraph}]",
+        "recommended_answer": response.recommended_answer,
     }

@@ -12,17 +12,8 @@ published_statement는 발언의 일관성을 확인하는 데 쓴다. 발표문
 - contradiction은 발표문과 답변 또는 서로 다른 라운드의 답변이 양립할 수 없는 경우다. 단순한 생략, 구체화, 명시적으로 철회하고 바로잡은 발언은 제외한다. 정정해도 이미 드러난 책임 회피나 공격은 별도로 판정한다.
 - aggression은 기자나 피해자를 비난하거나 모욕한 경우다. 정중하게 이견을 밝힌 것은 제외한다.
 
-아래 구조의 JSON 객체 하나만 출력한다. 코드 블록이나 해설은 붙이지 않는다.
-value는 반드시 JSON 불리언으로 쓴다. 아래 값은 형식 예시다.
+지정된 JSON 구조에 맞춰 여섯 항목을 빠짐없이 채운다. 코드 블록이나 해설은 붙이지 않는다.
+각 항목의 value는 반드시 JSON 불리언으로 쓴다.
 참인 항목은 round_number에 근거가 나온 라운드 번호를 정수 1, 2, 3 중 하나로 넣는다. answer_quote에 그 라운드의 answer에서 연속된 구절을 그대로 복사한다. reason에는 기준에 맞는 이유를 한국어 한 문장으로 쓴다.
 contradiction이 참이면 뒤의 발언을 round_number와 answer_quote에 넣고, 앞선 발언은 earlier_round와 earlier_quote에 넣는다. earlier_round는 발표문이면 0, 이전 답변이면 해당 라운드 번호다. 반드시 round_number보다 작아야 한다.
-인용은 맞춤법이나 띄어쓰기를 바꾸지 않는다. 거짓인 항목은 번호를 null로 두고 문자열은 비워 둔다.
-
-{
-  "admission": {"value": false, "round_number": null, "answer_quote": "", "reason": ""},
-  "empathy": {"value": false, "round_number": null, "answer_quote": "", "reason": ""},
-  "prevention": {"value": false, "round_number": null, "answer_quote": "", "reason": ""},
-  "evasion": {"value": false, "round_number": null, "answer_quote": "", "reason": ""},
-  "contradiction": {"value": false, "round_number": null, "answer_quote": "", "earlier_round": null, "earlier_quote": "", "reason": ""},
-  "aggression": {"value": false, "round_number": null, "answer_quote": "", "reason": ""}
-}
+인용은 맞춤법이나 띄어쓰기를 바꾸지 않는다. 거짓인 항목의 번호는 null, 사유와 인용은 모두 빈 문자열로 채운다. 모순이 거짓이면 earlier_round는 null, earlier_quote는 빈 문자열이다.

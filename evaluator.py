@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+from langchain_core.exceptions import OutputParserException
 from langchain_upstage import ChatUpstage
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
@@ -19,18 +20,36 @@ class EvidenceJudgment(BaseModel):
 
     value: StrictBool
     reason: str
-    round_number: StrictInt | None = None
-    answer_quote: str = ""
-    earlier_round: StrictInt | None = None
-    earlier_quote: str = ""
+    round_number: StrictInt | None
+    answer_quote: str
 
 
-def parse_evaluation(text: str, history: list[InterviewTurn], statement: str) -> Evaluation:
-    """여섯 항목과 인용을 검증하고 공통 State의 판정 형식으로 변환합니다."""
-    items = json.loads(text)
-    if not isinstance(items, dict) or set(items) != set(Evaluation.__annotations__):
-        raise ValueError("평가 항목이 정확히 여섯 개여야 합니다.")
+class ContradictionJudgment(EvidenceJudgment):
+    """발언 모순은 비교 대상이 된 앞선 발언도 함께 받습니다."""
 
+    earlier_round: StrictInt | None
+    earlier_quote: str
+
+
+class EvaluationResult(BaseModel):
+    """세 문답에 대한 여섯 판정을 모두 요구합니다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    admission: EvidenceJudgment
+    empathy: EvidenceJudgment
+    prevention: EvidenceJudgment
+    evasion: EvidenceJudgment
+    contradiction: ContradictionJudgment
+    aggression: EvidenceJudgment
+
+
+def parse_evaluation(
+    result: EvaluationResult, history: list[InterviewTurn], statement: str
+) -> Evaluation:
+    """라운드별 인용을 검증하고 공통 State의 판정 형식으로 변환합니다."""
+    if not isinstance(result, EvaluationResult):
+        raise ValueError("구조화된 평가 결과가 필요합니다.")
     if len(history) != MAX_ROUNDS or any(
         turn["round_number"] != number for number, turn in enumerate(history, 1)
     ):
@@ -38,9 +57,13 @@ def parse_evaluation(text: str, history: list[InterviewTurn], statement: str) ->
     # 0은 발표문, 1~3은 해당 라운드의 답변입니다. 기자 질문은 인용 대상에서 제외합니다.
     sources = [statement, *(turn["answer"] for turn in history)]
     evaluation: Evaluation = {}
-    for key, raw in items.items():
-        item = EvidenceJudgment.model_validate(raw)
+    for key, item in result:
         reason = ""
+        if not item.value and (item.round_number is not None or item.answer_quote or item.reason):
+            raise ValueError("거짓인 항목의 근거가 비어 있지 않습니다.")
+        if key == "contradiction" and not item.value:
+            if item.earlier_round is not None or item.earlier_quote:
+                raise ValueError("모순이 없으면 이전 발언 인용은 비워야 합니다.")
         if item.value:
             number = item.round_number
             if number is None or not 1 <= number <= MAX_ROUNDS:
@@ -76,18 +99,17 @@ def evaluate(state: State) -> dict:
     if not all(data.values()):
         raise ValueError("사건 설명과 발표문이 필요합니다.")
 
-    model = ChatUpstage(model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"))
-    response = model.invoke(
-        [
-            ("system", PROMPT_PATH.read_text(encoding="utf-8")),
-            ("human", json.dumps(data, ensure_ascii=False)),
-        ]
-    )
+    model = ChatUpstage(
+        model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"), temperature=0
+    ).with_structured_output(EvaluationResult, method="json_schema", strict=True)
+    messages = [
+        ("system", PROMPT_PATH.read_text(encoding="utf-8")),
+        ("human", json.dumps(data, ensure_ascii=False)),
+    ]
     try:
-        evaluation = parse_evaluation(
-            response.text, history, data["published_statement"]
-        )
-    except ValueError:
+        response = model.invoke(messages)
+        evaluation = parse_evaluation(response, history, data["published_statement"])
+    except (ValueError, OutputParserException):
         return {
             "evaluation": {},
             "error": "evaluation_format_error",
