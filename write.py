@@ -13,6 +13,7 @@ from state import State
 
 PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "writer.md"
 ENV_PATH = Path(__file__).resolve().parent / ".env"
+MODEL_NAME = "solar-mini-4-5"
 
 
 class WriteResult(BaseModel):
@@ -31,7 +32,7 @@ def write(state: State) -> dict:
         if ENV_PATH.is_file():
             load_dotenv(ENV_PATH)
         prompt = PROMPT_PATH.read_text(encoding="utf-8")
-        model = ChatUpstage(temperature=0.3).with_structured_output(WriteResult)
+        model = ChatUpstage(model=MODEL_NAME, temperature=0.3).with_structured_output(WriteResult)
         payload = json.dumps(
             {"incident": state["incident"], "evidence": evidence}, ensure_ascii=False
         )
