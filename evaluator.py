@@ -8,6 +8,7 @@ from langchain_core.exceptions import OutputParserException
 from langchain_upstage import ChatUpstage
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
+from prompt_style import styled_prompt
 from state import MAX_ROUNDS, Evaluation, InterviewTurn, State
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "evaluator.md"
@@ -118,7 +119,7 @@ def evaluate(state: State) -> dict:
         model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"), temperature=0
     ).with_structured_output(EvaluationResult, method="json_schema", strict=True)
     messages = [
-        ("system", PROMPT_PATH.read_text(encoding="utf-8")),
+        ("system", styled_prompt(PROMPT_PATH, "여론 평가자")),
         ("human", json.dumps(data, ensure_ascii=False)),
     ]
     try:

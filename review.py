@@ -8,6 +8,7 @@ from pathlib import Path
 from langchain_upstage import ChatUpstage
 from pydantic import BaseModel, ConfigDict
 
+from prompt_style import styled_prompt
 from state import Evidence
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "review.md"
@@ -17,8 +18,15 @@ class ReviewResult(BaseModel):
     """검수를 마친 발표문과 실제 참고한 원칙입니다."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    draft: str
+    admission: str
+    reflection: str
+    prevention: str
     reference_note: str
+
+    @property
+    def draft(self) -> str:
+        """사실 인정과 고찰, 수습책을 차례대로 묶어 발표문을 구성합니다."""
+        return "\n\n".join((self.admission, self.reflection, self.prevention))
 
 
 def has_unsupported_claim(incident: str, text: str) -> bool:
@@ -42,10 +50,10 @@ def review_draft(incident: str, evidence: Evidence, draft: str) -> dict[str, str
     sentences = re.split(r"(?<=[.!?])\s+", draft)
     clean = " ".join(line for line in sentences if not has_unsupported_claim(incident, line))
     data = {"incident": incident, "draft": clean}
-    prompt = PROMPT_PATH.read_text(encoding="utf-8")
+    prompt = styled_prompt(PROMPT_PATH, "사과문 작성자")
     for _ in range(3):
         result = model.invoke([("system", prompt), ("human", json.dumps(data, ensure_ascii=False))])
-        if not isinstance(result, ReviewResult) or not result.reference_note:
+        if not isinstance(result, ReviewResult) or not all(result.model_dump().values()):
             raise ValueError("검수 결과 형식이 올바르지 않습니다.")
         if re.search(r"\[\s*(?:문단|쪽|도구)", result.draft + result.reference_note):
             raise ValueError("검수 결과에 임의의 출처가 포함되었습니다.")
