@@ -20,3 +20,8 @@ dependencies = [
     # 화면과 배포
     "streamlit>=1.67",
 ]
+
+[project.optional-dependencies]
+haiku = [
+    "langchain-anthropic>=1.9.3",
+]

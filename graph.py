@@ -5,6 +5,7 @@ from collections.abc import Callable
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from prompt_style import corporate_mode
 from state import MAX_ROUNDS, Evaluation, Evidence, InterviewTurn, State, create_initial_state
 
 FALLBACK_MESSAGE = (
@@ -166,6 +167,11 @@ def fallback(state: State) -> dict:
 
 def write(state: State) -> dict:
     """선택한 근거를 바탕으로 초안과 참고 내용을 작성합니다."""
+    if corporate_mode():
+        from haiku_writer import write_apology
+
+        return write_apology(state)
+
     from write import write as write_draft
 
     from review import review_draft
