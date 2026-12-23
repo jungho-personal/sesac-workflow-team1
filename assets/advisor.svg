@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="보좌관">
+<clipPath id="advisor">
+<circle cx="50" cy="50" r="50"/>
+</clipPath>
+<g clip-path="url(#advisor)">
+<path fill="#bdd2fe" d="M0 0H100V100H0Z"/>
+
+<path fill="#18396a" d="M8 105Q8 75 50 73Q92 75 92 105Z"/>
+<path fill="#fff" d="M33 76L50 105L67 76L56 71H44Z"/>
+<path fill="#f3ab86" d="M42 61H58V76L50 82L42 76Z"/>
+<g fill="#ffccaa">
+<ellipse cx="50" cy="45" rx="24" ry="28"/>
+<circle cx="26" cy="49" r="5"/>
+<circle cx="74" cy="49" r="5"/>
+</g>
+<path fill="#132640" d="M26 48Q11 14 32 15Q51 0 70 13Q84 21 74 48L68 29Q45 39 31 31Z"/>
+<path fill="#4d74b3" d="M45 83H55L53 88L56 98L50 105L44 98L47 88Z"/>
+<g fill="none" stroke="#2a2533" stroke-width="2.5" stroke-linecap="round">
+<path d="M35 40L43 41M57 41L65 40M39 47v3M61 47v3"/>
+<path d="M45 60Q50 65 55 60"/>
+<g stroke="#152945">
+<circle cx="39" cy="49" r="10"/>
+<circle cx="61" cy="49" r="10"/>
+<path d="M20 47H29M71 47H80"/>
+</g>
+</g>
+<path stroke="#d68b69" stroke-width="2" fill="none" d="M49 50l-2 5h4"/>
+</g>
+</svg>
