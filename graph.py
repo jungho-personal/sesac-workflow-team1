@@ -168,7 +168,12 @@ def write(state: State) -> dict:
     """선택한 근거를 바탕으로 초안과 참고 내용을 작성합니다."""
     from write import write as write_draft
 
-    return write_draft(state)
+    from review import review_draft
+
+    result = write_draft(state)
+    if result.get("error"):
+        return result
+    return review_draft(state["incident"], state["selected_evidence"], result["draft"])
 
 
 def ask(state: State) -> dict:
