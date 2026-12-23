@@ -39,7 +39,9 @@ class State(TypedDict):
     reference_note: str
     published_statement: str
     reporter_question: str
+    answer_draft: str
     advice: str
+    recommended_answer: str
     final_answer: str
     evaluation: Evaluation
     score: int | None
@@ -61,7 +63,9 @@ def create_initial_state() -> State:
         "reference_note": "",
         "published_statement": "",
         "reporter_question": "",
+        "answer_draft": "",
         "advice": "",
+        "recommended_answer": "",
         "final_answer": "",
         "evaluation": {},
         "score": None,

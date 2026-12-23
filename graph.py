@@ -73,6 +73,11 @@ def tracked(name: str, node: Node) -> Node:
                     "error": "model_error",
                     "message": "AI 호출에 실패했습니다. 다시 시도해 주세요.",
                 }
+        if name == "advise":
+            # 입력란 원본은 화면에서 관리하고 실패한 재요청에 이전 추천을 남기지 않습니다.
+            result["answer_draft"] = ""
+            if result.get("error"):
+                result.update(advice="", recommended_answer="")
         return {
             **(current if name == "search" else {}),
             "error": None,
