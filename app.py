@@ -138,7 +138,7 @@ def run_action() -> None:
             phase = "grading"
         elif failed == "ask":
             phase = "submit_answer" if state["interview_history"] else "publish"
-        elif failed in ("search", "check", "write"):
+        elif failed in ("analyze", "search", "check", "write"):
             phase = "submit_incident"
     label, message, minimum = LOADING[phase]
     overlay = st.empty()
@@ -246,6 +246,14 @@ def document(name: str, paragraph: int, text: str) -> None:
 def sources(state: State) -> None:
     """선택한 문서별 문단 번호와 원문을 펼쳐 볼 수 있게 합니다."""
     with st.expander("참고 근거와 원문"):
+        match = state.get("case_match")
+        if match and match["match_type"] == "principle":
+            for label, value in (
+                ("사례집 원문 발췌", match["quote"]),
+                ("참고한 원칙", match["principle"]),
+                ("이번 사건에 맞춘 제안", match["application"]),
+            ):
+                st.html(f'<div class="reading note"><b>{label}</b>{paragraphs(value)}</div>')
         if state["reference_note"]:
             st.html(f'<div class="reading note"><b>사과문에 반영한 내용</b>{cited_text(state["reference_note"])}</div>')
         case = state["selected_evidence"]

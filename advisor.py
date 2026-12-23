@@ -8,7 +8,7 @@ from pathlib import Path
 from langchain_upstage import ChatUpstage
 from pydantic import BaseModel, ConfigDict
 
-from prompt_style import styled_prompt
+from prompt_style import corporate_mode, styled_prompt
 from state import State
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "advisor.md"
@@ -66,9 +66,13 @@ def advise(state: State) -> dict[str, str]:
     model = ChatUpstage(
         model=os.getenv("UPSTAGE_MODEL", "solar-mini-4-5"), temperature=0.3
     ).with_structured_output(AdvisorResult, method="json_schema", strict=True)
+    if corporate_mode():
+        prompt = PROMPT_PATH.with_name("advisor_light.md").read_text(encoding="utf-8")
+    else:
+        prompt = styled_prompt(PROMPT_PATH, "비공개 보좌관")
     response = model.invoke(
         [
-            ("system", styled_prompt(PROMPT_PATH, "비공개 보좌관")),
+            ("system", prompt),
             ("human", json.dumps(data, ensure_ascii=False)),
         ]
     )
