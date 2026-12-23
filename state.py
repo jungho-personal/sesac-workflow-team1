@@ -1,0 +1,73 @@
+"""사과문 작성과 기자회견 그래프에서 공유하는 사건 상태입니다."""
+
+from typing import Literal, TypedDict
+
+
+class Evidence(TypedDict):
+    """사례집의 원래 문단 번호와 해당 원문입니다."""
+
+    paragraph: int
+    text: str
+
+
+class Judgment(TypedDict):
+    """최종 답변의 한 평가 항목에 대한 판정과 근거입니다."""
+
+    value: bool
+    reason: str
+
+
+class Evaluation(TypedDict, total=False):
+    """평가 전에는 비어 있고 채점 전에는 여섯 항목을 모두 검증합니다."""
+
+    admission: Judgment
+    empathy: Judgment
+    prevention: Judgment
+    evasion: Judgment
+    contradiction: Judgment
+    aggression: Judgment
+
+
+class State(TypedDict):
+    """한 사건에 대해 사용자 행동 사이에 유지하는 그래프 상태입니다."""
+
+    action: Literal["", "submit_incident", "publish", "request_advice", "submit_answer"]
+    incident: str
+    candidates: list[Evidence]
+    selected_evidence: Evidence | None
+    draft: str
+    reference_note: str
+    published_statement: str
+    reporter_question: str
+    advice: str
+    final_answer: str
+    evaluation: Evaluation
+    score: int | None
+    ending: str
+    message: str
+    error: Literal["search_error", "model_error", "evaluation_format_error"] | None
+    node_history: list[str]
+    tool_history: list[str]
+
+
+def create_initial_state() -> State:
+    """다른 사건이나 세션과 목록 및 사전을 공유하지 않는 초기 상태를 만듭니다."""
+    return {
+        "action": "",
+        "incident": "",
+        "candidates": [],
+        "selected_evidence": None,
+        "draft": "",
+        "reference_note": "",
+        "published_statement": "",
+        "reporter_question": "",
+        "advice": "",
+        "final_answer": "",
+        "evaluation": {},
+        "score": None,
+        "ending": "",
+        "message": "",
+        "error": None,
+        "node_history": [],
+        "tool_history": [],
+    }
