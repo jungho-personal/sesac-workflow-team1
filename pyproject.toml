@@ -21,7 +21,5 @@ dependencies = [
     "streamlit>=1.67",
 ]
 
-[project.optional-dependencies]
-haiku = [
-    "langchain-anthropic>=1.9.3",
-]
+[tool.vercel]
+entrypoint = "vercel_app:app"

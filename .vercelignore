@@ -1,0 +1,9 @@
+.env
+.env.*
+.streamlit/secrets.toml
+.venv/
+.playwright-mcp/
+__pycache__/
+checkpoint.db
+outputs/
+data/
