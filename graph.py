@@ -5,6 +5,8 @@ from collections.abc import Callable
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from analyzer import analyze, select_case
+from prompt_style import corporate_mode
 from state import MAX_ROUNDS, Evaluation, Evidence, InterviewTurn, State, create_initial_state
 
 FALLBACK_MESSAGE = (
@@ -29,8 +31,8 @@ def route_retry(state: State) -> str:
     failed = state["node_history"][-1]
     completed = len(state["interview_history"])
     if not completed and not state["published_statement"] and state["incident"].strip():
-        if failed == "search":
-            return "search"
+        if failed in ("analyze", "search"):
+            return failed
         if failed == "check" and state["candidates"]:
             return "check"
         if failed == "write" and state["selected_evidence"]:
@@ -49,7 +51,7 @@ def route_action(state: State) -> str:
     """현재 단계에서 가능한 행동만 실행하고 나머지는 호출 없이 종료합니다."""
     action = state["action"]
     if action == "submit_incident":
-        return "search" if state["incident"].strip() else END
+        return "analyze" if state["incident"].strip() else END
     if state["score"] is not None:
         return END
     if action == "retry":
@@ -80,7 +82,7 @@ def tracked(name: str, node: Node) -> Node:
     def run(state: State) -> dict:
         """입력 세션을 직접 변경하지 않고 실행 결과와 기록을 반환합니다."""
         current = state.copy()
-        new_incident = name == "search" and state["action"] == "submit_incident"
+        new_incident = name == "analyze" and state["action"] == "submit_incident"
         if new_incident:
             current = create_initial_state()
             current["incident"] = state["incident"].strip()
@@ -130,12 +132,28 @@ def tracked(name: str, node: Node) -> Node:
     return run
 
 
+def route_analysis(state: State) -> str:
+    """사과할 행동이 있는 사건만 검색합니다."""
+    if state["error"]:
+        return END
+    analysis = state["incident_analysis"]
+    return "search" if analysis and analysis["is_apology_case"] else "fallback"
+
+
 def search(state: State) -> dict:
-    """새 사건과 가까운 사례집 문단을 세 개까지 검색합니다."""
+    """원문과 잘못의 성격으로 각각 검색하고 문단 번호로 중복을 제거합니다."""
     from retrieval import search_documents
 
-    state["tool_history"].append("search_documents")
-    return {"candidates": search_documents(state["incident"], 3)}
+    analysis = state["incident_analysis"]
+    queries = [state["incident"]]
+    if analysis:
+        queries.append(f'{analysis["primary_type"]} {analysis["search_query"]}')
+    candidates = {}
+    for query in dict.fromkeys(queries):
+        state["tool_history"].append("search_documents")
+        for item in search_documents(query, 3):
+            candidates.setdefault(item["paragraph"], item)
+    return {"candidates": list(candidates.values())}
 
 
 def restore_evidence(selected: object, candidates: list[Evidence]) -> Evidence | None:
@@ -150,13 +168,11 @@ def check(state: State) -> dict:
     """선택된 번호를 검색 후보와 대조하고 원문을 복원합니다."""
     if not state["candidates"]:
         return {"selected_evidence": None}
-    from check import check as select_evidence
-
-    result = select_evidence(state)
+    result = select_case(state)
     if result.get("error"):
         return result
     case = restore_evidence(result.get("selected_evidence"), state["candidates"])
-    return {"selected_evidence": case}
+    return {"selected_evidence": case, "case_match": result["case_match"] if case else None}
 
 
 def fallback(state: State) -> dict:
@@ -164,8 +180,29 @@ def fallback(state: State) -> dict:
     return {"message": FALLBACK_MESSAGE}
 
 
+def generation_state(state: State) -> State:
+    """원칙만 빌린 사건에서는 다른 사람의 사례 원문 대신 응용 가능한 내용만 전달합니다."""
+    match = state.get("case_match")
+    case = state["selected_evidence"]
+    if not case or not match or match["match_type"] != "principle":
+        return state
+    context = state.copy()
+    context["candidates"] = []
+    context["selected_evidence"] = {
+        "paragraph": case["paragraph"],
+        "text": f'사례에서 얻은 원칙: {match["principle"]}\n이번 사건에 대한 제안: {match["application"]}',
+    }
+    return context
+
+
 def write(state: State) -> dict:
     """선택한 근거를 바탕으로 초안과 참고 내용을 작성합니다."""
+    state = generation_state(state)
+    if corporate_mode():
+        from haiku_writer import write_apology
+
+        return write_apology(state)
+
     from write import write as write_draft
 
     from review import review_draft
@@ -181,7 +218,7 @@ def ask(state: State) -> dict:
     from reporter import ask as ask_reporter
 
     state["published_statement"] = state["published_statement"] or state["draft"]
-    return ask_reporter(state)
+    return ask_reporter(generation_state(state))
 
 
 def save_answer(state: State) -> dict:
@@ -214,7 +251,7 @@ def advise(state: State) -> dict:
     """보좌관의 비공개 추천을 요청합니다."""
     from advisor import advise as request_advice
 
-    return request_advice(state)
+    return request_advice(generation_state(state))
 
 
 def valid_evaluation(evaluation: Evaluation) -> bool:
@@ -275,13 +312,14 @@ def route_evidence(state: State) -> str:
 def build_graph() -> CompiledStateGraph:
     """한 번의 사용자 행동을 처리하는 그래프를 컴파일합니다."""
     graph = StateGraph(State)
-    for node in (search, check, write, fallback, ask, advise, save_answer, evaluate, score):
+    for node in (analyze, search, check, write, fallback, ask, advise, save_answer, evaluate, score):
         graph.add_node(node.__name__, tracked(node.__name__, node))
     graph.add_conditional_edges(
         START,
         route_action,
-        ["search", "check", "write", "ask", "advise", "save_answer", "evaluate", "score", END],
+        ["analyze", "search", "check", "write", "ask", "advise", "save_answer", "evaluate", "score", END],
     )
+    graph.add_conditional_edges("analyze", route_analysis, ["search", "fallback", END])
     graph.add_conditional_edges(
         "search", lambda s: END if s["error"] else "check", ["check", END]
     )

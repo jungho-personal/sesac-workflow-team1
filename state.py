@@ -23,6 +23,15 @@ class IncidentAnalysis(TypedDict):
     search_query: str
 
 
+class CaseMatch(TypedDict):
+    """원문에서 확인한 근거와 이번 사건에 제안할 대책을 구분합니다."""
+
+    match_type: Literal["direct", "principle"]
+    quote: str
+    principle: str
+    application: str
+
+
 class Evidence(TypedDict):
     """사례집 또는 사과 전략 문서의 원래 문단 번호와 원문입니다."""
 
@@ -57,6 +66,7 @@ class State(TypedDict):
     candidates: list[Evidence]
     strategy_candidates: list[Evidence]
     selected_evidence: Evidence | None
+    case_match: CaseMatch | None
     selected_strategies: list[Evidence]
     draft: str
     reference_note: str
@@ -86,6 +96,7 @@ def create_initial_state() -> State:
         "candidates": [],
         "strategy_candidates": [],
         "selected_evidence": None,
+        "case_match": None,
         "selected_strategies": [],
         "draft": "",
         "reference_note": "",
